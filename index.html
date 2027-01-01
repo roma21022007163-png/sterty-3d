@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="theme-color" content="#060b10" />
+<title>СТЁРТЫЙ — Акт I: Ночной подъезд</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23060b10'/%3E%3Crect x='6' y='6' width='20' height='20' fill='none' stroke='%23d4964f' stroke-width='2'/%3E%3Ctext x='16' y='21' font-family='monospace' font-size='14' font-weight='bold' fill='%23ffe2b3' text-anchor='middle'%3E47%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="css/style.css?v=2" />
+</head>
+<body>
+<div id="bootLoader">
+  <div style="color:#f2cf9a;font-weight:700;">СТЁРТЫЙ · 23:41 · КВ. 14</div>
+  <div id="bootBarWrap"><div id="bootBar"></div></div>
+  <div id="bootText">ЗАГРУЗКА СЦЕНЫ...</div>
+</div>
+<div id="webglFallback"><div>Не удалось инициализировать WebGL.<br>Попробуйте обновить страницу или открыть файл в Chrome / Safari.</div></div>
+<div id="stage">
+  <canvas id="gl" tabindex="0" aria-label="СТЁРТЫЙ 3D сцена"></canvas>
+</div>
+<div id="vignette"></div>
+<div id="grain"></div>
+<div id="strobe"></div>
+<div id="blackout"></div>
+<div id="reticle"></div>
+<div id="debugHud">FPS: --\nDRAW: --\nTRIS: --\nSCALE: 1.00</div>
+
+<div id="hudTop">
+  <div class="hudGroup">
+    <div class="stamp" id="hudStamp">АРХИВ · ПЛЁНКА 01 · ЧЕРНОВИК</div>
+    <div class="pill" id="hudObjPill"><span id="objectiveText">ЦЕЛЬ: ВОЙДИТЕ В ПОДЪЕЗД №4</span></div>
+    <div style="display:flex;gap:5px;flex-wrap:wrap;">
+      <div class="pill" id="elevBadge">ЛИФТ: <span id="elevFloor">14</span> ЭТ.</div>
+      <div class="pill" id="hideBadge">В УКРЫТИИ</div>
+    </div>
+  </div>
+  <div class="hudRight">
+    <div class="pill" id="framesBadge">КАДРОВ: 3 / 3</div>
+    <button class="hudBtn" id="lampBtn" type="button" title="Фонарик [F]">ФОНАРЬ [F]</button>
+    <button class="hudBtn" id="bagBtn" type="button" title="Рюкзак [Tab]">РЮКЗАК</button>
+    <button class="hudBtn" id="menuBtn" type="button" title="Меню [Esc]">МЕНЮ</button>
+    <button class="hudBtn" id="gammaBtn" type="button" title="Яркость [G]">☀ G</button>
+    <button class="hudBtn" id="muteBtn" type="button">ЗВУК</button>
+  </div>
+</div>
+
+<div id="gammaBar">
+  <span>ЯРКОСТЬ</span>
+  <input id="gammaRange" type="range" min="0.85" max="2.10" step="0.05" value="1.18" />
+  <span id="gammaVal">1.18</span>
+</div>
+
+<div id="staminaWrap"><div id="staminaFill"></div></div>
+<div id="subtitle"></div>
+<div id="promptBox"></div>
+<button id="skipPrologueBtn" type="button" style="display:none;position:fixed;right:max(20px,env(safe-area-inset-right));bottom:calc(max(18px,env(safe-area-inset-bottom)) + 34px);z-index:26;padding:7px 14px;border-radius:3px;background:rgba(9,15,18,0.92);color:#ffe2b3;border:1px solid #d4964f;font:inherit;font-size:11px;letter-spacing:0.08em;cursor:pointer;">ПРОПУСТИТЬ [Space / Esc]</button>
+
+<div id="touchUI">
+  <div id="joyBase"><div id="joyKnob"></div></div>
+  <div id="touchBtns">
+    <button class="tBtn" id="btnInteract" type="button">[E] ДЕЙСТВ.</button>
+    <button class="tBtn" id="btnFlash" type="button">[C] ВСПЫШКА</button>
+    <button class="tBtn" id="btnRun" type="button">[SHIFT] БЕГ</button>
+    <button class="tBtn" id="btnCrouch" type="button">[Q] ПРИСЕД</button>
+  </div>
+</div>
+
+<div id="bottomHint">WASD/ЦФЫВ — шаг · Shift — бег · Q — присед · F — фонарь · E — осмотр · C/Space — вспышка · Tab — рюкзак · F1 — отладка</div>
+
+<!-- ЗАПИСКА КАТИ -->
+<div id="noteModal" class="modalBack" role="dialog" aria-modal="true">
+  <div class="noteCard">
+    <div class="noteStamp">ПЛЁНКА 01 · 23:41 · ЯЩИК №14</div>
+    <div class="noteTitle">ЗАПИСКА КАТИ</div>
+    <div class="noteBody">«Не садись на 47-й после 04:00.<br>Если слышишь дверь наверху — не оборачивайся.»</div>
+    <div class="noteHint" id="noteClueHint">На обороте мокрые следы карандаша. Пометка щитка: <b>I ↑ · II ↓ · III ↑</b></div>
+    <div class="noteMeta">Найдено в ячейке №14. Бумага влажная, чернила расплылись.</div>
+    <button class="noteClose" id="noteCloseBtn" type="button">ЗАКРЫТЬ ЗАПИСКУ [E / Esc]</button>
+  </div>
+</div>
+
+<!-- ГОЛОВОЛОМКА: ЭЛЕКТРОЩИТОК -->
+<div id="panelModal" class="modalBack" role="dialog" aria-modal="true">
+  <div class="uiCard">
+    <div class="uiHead">
+      <div class="uiTitle">ЭЛЕКТРОЩИТОК · ПОДЪЕЗД №4</div>
+      <div style="font-size:10px;color:#8fa29e;">МАГН. ЗАМОК</div>
+    </div>
+    <div class="uiSub">Переключите 3 тумблера, чтобы подать питание на лифт. Подсказка — в ящике №14 или под вспышкой [C] рядом со щитком. Ошибка вырубит свет и привлечёт Стёртого.</div>
+    <div class="swGrid">
+      <button class="swBtn" id="sw0" type="button"><div class="swLed"></div><div>I</div><div class="swState">ВЫКЛ</div></button>
+      <button class="swBtn" id="sw1" type="button"><div class="swLed"></div><div>II</div><div class="swState">ВЫКЛ</div></button>
+      <button class="swBtn" id="sw2" type="button"><div class="swLed"></div><div>III</div><div class="swState">ВЫКЛ</div></button>
+    </div>
+    <div class="panelMsg" id="panelMsg"></div>
+    <div class="uiRow">
+      <button class="uiBtn" id="panelApplyBtn" type="button">ПОДАТЬ ПИТАНИЕ</button>
+      <button class="uiBtn sec" id="panelCloseBtn" type="button">ЗАКРЫТЬ [Esc]</button>
+    </div>
+  </div>
+</div>
+
+<!-- 3D РЮКЗАК (единый WebGL-контекст, 6 слотов, радио УВБ-76) -->
+<div id="bagModal" class="modalBack" role="dialog" aria-modal="true">
+  <div id="bagHintTop">ОСМОТР 3D · ПЕРЕТАСКИВАЙТЕ, ЧТОБЫ ВРАЩАТЬ · ПЛЁНКА 01</div>
+  <div id="bagDock">
+    <div class="invGrid">
+      <button class="invSlot active" id="slotTicket" type="button">
+        <div class="invName">Билет №47</div>
+        <div class="invDesc">23:41 · мокрый</div>
+      </button>
+      <button class="invSlot" id="slotNote" type="button">
+        <div class="invName">Записка Кати</div>
+        <div class="invDesc" id="slotNoteState">Не найдена</div>
+      </button>
+      <button class="invSlot" id="slotCam" type="button">
+        <div class="invName">Фотоаппарат</div>
+        <div class="invDesc" id="slotCamState">Зарядов: 3 / 3</div>
+      </button>
+      <button class="invSlot" id="slotFuse" type="button">
+        <div class="invName">Схема щитка</div>
+        <div class="invDesc" id="slotFuseState">Пусто</div>
+      </button>
+      <button class="invSlot" id="slotReceipt" type="button">
+        <div class="invName">Чек Люды</div>
+        <div class="invDesc" id="slotReceiptState">Не взят</div>
+      </button>
+      <button class="invSlot" id="slotRadio" type="button">
+        <div class="invName">Радио</div>
+        <div class="invDesc" id="slotRadioState">УВБ-76</div>
+      </button>
+    </div>
+    <div class="invInspect" id="invInspect">Мокрый билет на 47-й маршрут. Выбит в 23:41 — в кармане оказался сам.</div>
+    <div class="uiRow">
+      <button class="uiBtn sec" id="bagCloseBtn" type="button">ЗАКРЫТЬ [Tab / Esc]</button>
+    </div>
+  </div>
+</div>
+
+<!-- МЕНЮ / ПАУЗА (SH2R + SIGNALIS без центральной коробки) -->
+<div id="menuModal" class="modalBack open" role="dialog" aria-modal="true">
+  <div class="shMenuWrap">
+    <div class="shStamp">П-09 · 23:41 · ПЛЁНКА 01</div>
+    <div class="shTitle">СТЁРТЫЙ</div>
+    <div class="shSub" id="menuHookText">Смена кончилась в 23:41. В кармане мокрый билет на 47-й — не помню, откуда. Дома ждут.</div>
+    <div class="shList">
+      <button class="shItem primary" id="menuStartPrologueBtn" type="button">НАЧАТЬ (ПРОЛОГ → АКТ I)</button>
+      <button class="shItem" id="menuPlayBtn" type="button">ПРОДОЛЖИТЬ / АКТ I</button>
+      <button class="shItem" id="menuRestartBtn" type="button">СНАЧАЛА</button>
+      <button class="shItem" id="menuActsToggle" type="button">АКТЫ</button>
+      <div class="shDrawer" id="actsDrawer">
+        <div class="menuActs">
+          <button class="actBtn cur" data-act="act1" type="button">АКТ I: ПОДЪЕЗД</button>
+          <button class="actBtn" data-act="act2" type="button">АКТ II: АВТОБУС №47</button>
+        </div>
+      </div>
+      <div class="shInlineRow">
+        <span>ЯРКОСТЬ</span>
+        <input id="menuGammaRange" type="range" min="0.85" max="2.10" step="0.05" value="1.18" style="flex:1;accent-color:#d4964f;" />
+        <span id="menuGammaVal">1.18</span>
+      </div>
+      <button class="shItem" id="menuMuteBtn" type="button">ЗВУК: ВКЛ</button>
+      <button class="shItem" id="menuArchiveToggle" type="button">АРХИВ</button>
+      <div class="shDrawer" id="archiveDrawer">
+        <div>WASD/ЦФЫВ — шаг · Shift — бег (шум) · Q — присед (тихо) · F — фонарь · E — осмотр/дверь · C/Space — вспышка · Tab — 3D рюкзак/радио · F1 — отладка</div>
+        <div class="menuCredit">
+          <b>Лицензии:</b> <i>Man in Gray Trench Coat (Shaved Head) by SidewalkNZ</i> (CC-BY).<br>
+          Текстуры: ambientCG CC0 (Asphalt025C, Concrete002, Concrete029, Concrete026; Concrete041D в резерве Акта III).<br>
+          Ассеты: PODYEZD PSX Free · AI101 Apartment Lobby · SovietPanelKit PS1 · PSX Post-Soviet Yard v0.1 · Free Horror Vol.3 · Post-Soviet Retro Dining Pack · Soviet Apartment Props.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ФИНАЛ АКТА I -->
+<div id="endOverlay" class="modalBack">
+  <div class="uiCard endCard">
+    <div class="endStamp">ПЛЁНКА ЗАКОНЧЕНА · КАДР 03 / 03</div>
+    <div class="endTitle">ПЕРЕХОД В АКТ II · АВТОБУС №47 (04:12)</div>
+    <div class="endSub">Щиток сработал, шахта опустела. В кармане остаётся билет на сорок седьмой маршрут.<br><em>(Точка стыка для модуля scene_bus.js в репозитории СТЁРТЫЙ)</em></div>
+    <button class="endBtn" id="restartBtn" type="button">ЗАНОВО [R]</button>
+    <div class="menuCredit">Модель силуэта (CC-BY): Man in Gray Trench Coat (Shaved Head) by SidewalkNZ · ambientCG CC0</div>
+  </div>
+</div>
+
+<script src="js/lib/three.min.js?v=2"></script>
+<script src="js/state.js?v=2"></script>
+<script src="js/audio.js?v=2"></script>
+<script src="js/engine.js?v=2"></script>
+<script src="js/scenes/yard.js?v=2"></script>
+<script src="js/scenes/lobby.js?v=2"></script>
+<script src="js/ui/backpack3d.js?v=2"></script>
+<script>
+  window.addEventListener('DOMContentLoaded', function() {
+    if (window.STERTY_ENGINE && typeof window.STERTY_ENGINE.boot === 'function') {
+      window.STERTY_ENGINE.boot();
+    }
+  });
+</script>
+</body>
+</html>
