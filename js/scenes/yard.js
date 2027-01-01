@@ -142,20 +142,39 @@
   // Lightweight dark bare late-November tree (low-poly, zero bloated GLBs!)
   function buildBareTree(barkMat, seed) {
     var g = new THREE.Group();
-    var h = 4.6 + (seed % 3) * 0.7;
-    var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.16, h, 6), barkMat);
+    var h = 5.2 + (seed % 3) * 0.75;
+    var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.20, h, 7), barkMat);
     trunk.position.y = h * 0.5;
     g.add(trunk);
-    for (var i = 0; i < 6; i++) {
-      var bh = 1.4 + ((seed + i) % 3) * 0.45;
-      var br = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.055, bh, 5), barkMat);
-      var ang = (i / 6) * Math.PI * 2 + seed * 0.7;
-      var by = h * 0.58 + (i % 3) * 0.48;
-      br.position.set(Math.cos(ang) * 0.45, by + bh * 0.25, Math.sin(ang) * 0.45);
-      br.rotation.z = Math.cos(ang) * -0.68;
-      br.rotation.x = Math.sin(ang) * 0.68;
+    var twigMat = new THREE.MeshStandardMaterial({ color: 0x1e2620, roughness: 0.96, metalness: 0.0 });
+    var count = 7;
+    for (var i = 0; i < count; i++) {
+      var bh = 1.55 + ((seed + i) % 3) * 0.45;
+      var br = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.06, bh, 5), barkMat);
+      var ang = (i / count) * Math.PI * 2 + seed * 0.85;
+      var by = h * 0.48 + (i % 4) * 0.46;
+      var dx = Math.cos(ang) * 0.52, dz = Math.sin(ang) * 0.52;
+      br.position.set(dx, by + bh * 0.28, dz);
+      br.rotation.z = Math.cos(ang) * -0.72;
+      br.rotation.x = Math.sin(ang) * 0.72;
       g.add(br);
+      // Secondary fork twig
+      var sb = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.026, bh * 0.58, 4), barkMat);
+      sb.position.set(dx * 1.65, by + bh * 0.62, dz * 1.65);
+      sb.rotation.z = Math.cos(ang + 0.55) * -0.95;
+      sb.rotation.x = Math.sin(ang + 0.55) * 0.95;
+      g.add(sb);
+      // Subtle dark muted late-November foliage / twig silhouette cluster
+      var cl = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62 + (i % 2) * 0.22, 0), twigMat);
+      cl.scale.set(1.25, 0.72, 1.15);
+      cl.position.set(dx * 2.05, by + bh * 0.72, dz * 2.05);
+      g.add(cl);
     }
+    // Crown canopy cap
+    var topCl = new THREE.Mesh(new THREE.IcosahedronGeometry(0.95, 0), twigMat);
+    topCl.scale.set(1.3, 0.78, 1.2);
+    topCl.position.set(0, h + 0.25, 0);
+    g.add(topCl);
     return g;
   }
 
@@ -230,18 +249,40 @@
     curbFar.position.set(0, 0.08, -41.1);
     streetGroup.add(curbNear, curbFar);
 
-    // Distant silhouette apartment blocks across the street fading into blue-steel fog
-    var distMat = new THREE.MeshStandardMaterial({ color: 0x162028, roughness: 0.98, metalness: 0.0 });
-    var distWinMat = new THREE.MeshBasicMaterial({ color: 0xffc878, transparent: true, opacity: 0.45 });
-    [[-22, 16, -48, 12, 18, 8], [-4, 19, -52, 15, 22, 9], [16, 15, -49, 13, 17, 8], [32, 17, -51, 11, 19, 8]].forEach(function(b) {
+    // Textured distant Soviet apartment blocks across the street fading into blue-steel fog
+    function makeDistFacadeTex(seed) {
+      var cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+      var cx = cv.getContext('2d');
+      cx.fillStyle = '#202930'; cx.fillRect(0, 0, 256, 256);
+      // Concrete panel seams
+      cx.strokeStyle = '#141a20'; cx.lineWidth = 2;
+      for (var px = 0; px <= 256; px += 32) { cx.beginPath(); cx.moveTo(px, 0); cx.lineTo(px, 256); cx.stroke(); }
+      for (var py = 0; py <= 256; py += 32) { cx.beginPath(); cx.moveTo(0, py); cx.lineTo(256, py); cx.stroke(); }
+      // Window grid (dark + sparse warm amber / cold blue lit apartments)
+      for (var r = 0; r < 8; r++) {
+        for (var c = 0; c < 8; c++) {
+          var h = (r * 31 + c * 17 + seed * 13) % 29;
+          if (h < 3) cx.fillStyle = '#b98d52';
+          else if (h === 3) cx.fillStyle = '#5a7f8c';
+          else cx.fillStyle = '#0e1419';
+          cx.fillRect(c * 32 + 7, r * 32 + 7, 18, 18);
+          cx.strokeStyle = '#2e3840'; cx.lineWidth = 1;
+          cx.strokeRect(c * 32 + 7, r * 32 + 7, 18, 18);
+        }
+      }
+      var tx = new THREE.CanvasTexture(cv); tx.encoding = THREE.sRGBEncoding;
+      tx.wrapS = tx.wrapT = THREE.RepeatWrapping;
+      return tx;
+    }
+    [[-22, 16, -48, 12, 18, 8], [-4, 19, -52, 15, 22, 9], [16, 15, -49, 13, 17, 8], [32, 17, -51, 11, 19, 8]].forEach(function(b, bi) {
+      var fTex = makeDistFacadeTex(bi + 1);
+      var distMat = new THREE.MeshStandardMaterial({
+        map: fTex, emissiveMap: fTex, emissive: new THREE.Color(0x554c3c), emissiveIntensity: 0.42,
+        roughness: 0.96, metalness: 0.0
+      });
       var blk = new THREE.Mesh(new THREE.BoxGeometry(b[3], b[4], b[5]), distMat);
       blk.position.set(b[0], b[4] * 0.5, b[2]);
       streetGroup.add(blk);
-      for (var wi = 0; wi < 4; wi++) {
-        var wp = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.2), distWinMat);
-        wp.position.set(b[0] - 2.5 + wi * 2.1, 4.5 + (wi % 3) * 3.2, b[2] + b[5] * 0.5 + 0.05);
-        streetGroup.add(wp);
-      }
     });
 
     // Organic dark rain puddles
@@ -530,7 +571,7 @@
     bsGrp.add(bsPost, bsPlate);
     bsGrp.position.set(-3.75, 0.0, -25.4); bsGrp.rotation.y = Math.PI;
     bsGrp.userData.propKey = 'sign_busstop';
-    streetGroup.add(bsGrp); ctx.placedProps.push(bsGrp);
+    bsGrp.position.set(-3.1, 0.0, -32.2); streetGroup.add(bsGrp); ctx.placedProps.push(bsGrp);
 
     var neGrp = new THREE.Group();
     var nePost = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 2.4, 8), postMat); nePost.position.y = 1.2;
@@ -583,7 +624,7 @@
             streetGroup.add(cL, cR);
           }
         });
-        ctx.placeGLBUrl(streetGroup, 'assets/models/yard_busstop.glb', 'yard_busstop', -5.45, 0.0, -26.8, Math.PI / 2, 1.0, { pixelated: true, tint: 0x9eb0b8 });
+        ctx.placeGLBUrl(streetGroup, 'assets/models/yard_busstop.glb', 'yard_busstop', -5.8, 0.0, -32.2, Math.PI, 1.05, { pixelated: true, tint: 0xaabac2 });
         ctx.placeGLBUrl(streetGroup, 'assets/models/yard_garage.glb', 'yard_garage', -5.45, 0.0, -21.8, Math.PI / 2, 1.0, { pixelated: true, tint: 0x96a0a4 });
         ctx.placeGLBUrl(streetGroup, 'assets/models/yard_garage.glb', 'yard_garage', -5.45, 0.0, -18.0, Math.PI / 2, 1.0, { pixelated: true, tint: 0x8b959a });
       },
@@ -599,11 +640,9 @@
         ctx.placeGLBUrl(streetGroup, 'assets/models/bench_concrete.glb', 'bench_concrete', 2.65, 0.0, -2.55, -Math.PI / 2, 1.0, { pixelated: true, tint: 0xa8b2b0 });
         ctx.placeGLBUrl(streetGroup, 'assets/models/tire_planters.glb', 'tire_planters', 3.45, 0.0, -6.4, 0.35, 1.0, { pixelated: true, tint: 0xa2aca6 });
         ctx.placeGLBUrl(streetGroup, 'assets/models/tire_planters.glb', 'tire_planters', -4.25, 0.0, -10.8, -0.5, 1.0, { pixelated: true, tint: 0x9ea8a2 });
-        ctx.placeGLBUrl(streetGroup, 'assets/models/heating_pipe_elbow.glb', 'heating_pipe_elbow', -7.2, 0.0, -1.8, 0, 0.95, { pixelated: true, tint: 0xa89278 });
         ctx.placeGLBUrl(streetGroup, 'assets/models/jersey_barrier.glb', 'jersey_barrier', -3.2, 0.0, -28.6, 0, 1.0, { pixelated: true, tint: 0xb0b6b8 });
         ctx.placeGLBUrl(streetGroup, 'assets/models/jersey_barrier.glb', 'jersey_barrier', 0.0, 0.0, -28.6, 0, 1.0, { pixelated: true, tint: 0xaab0b2 });
         ctx.placeGLBUrl(streetGroup, 'assets/models/jersey_barrier.glb', 'jersey_barrier', 3.2, 0.0, -28.6, 0, 1.0, { pixelated: true, tint: 0xb2b8ba });
-        ctx.placeGLBUrl(streetGroup, 'assets/models/payphone.glb', 'payphone', -3.0, 0.0, -23.8, Math.PI / 2, 0.95, { pixelated: true, tint: 0xb0b6b4 });
       },
       function() {
         ctx.placeGLBUrl(streetGroup, 'assets/models/yard_carpet.glb', 'yard_carpet', 4.95, 0.0, -7.6, Math.PI / 2, 0.92, { pixelated: true, tint: 0x8e9a96 });

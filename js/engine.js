@@ -26,15 +26,13 @@
 
   // --- SOLID AABB COLLIDERS (minX, maxX, minZ, maxZ) ---
   var YARD_AABBS = [
-    [4.25, 7.20, -15.40, -13.00],  // Lyuda kiosk
+    [3.65, 7.20, -15.40, -13.00],  // Lyuda + kiosk walls
     [-7.20, -3.70, -24.95, -18.65], // garage 1
     [-7.20, -3.70, -19.00, -14.85], // garage 2
-    [-7.55, -4.35, -28.95, -24.65], // bus stop shelter
     [-7.05, -5.65, -6.55, -5.05],   // trash dumpster
     [-3.40, -1.50, -1.95, -1.35],   // bench left
     [2.35, 2.95, -3.50, -1.60],     // bench right
     [-3.95, -2.75, -9.10, -8.10],   // notice board
-    [-3.98, -3.52, -25.62, -25.18], // bus stop sign post
     [-1.58, -1.12, -21.02, -20.58], // no-entry sign post
     [4.80, 5.15, -9.05, -6.15],     // carpet rack
     [5.05, 5.45, -4.60, -3.20],     // pullup bar
@@ -46,16 +44,17 @@
     [6.15, 6.65, -21.25, -20.75],   // tree 2
     [-4.35, -2.05, -28.95, -28.25], // jersey barrier 1
     [-1.19, 1.19, -28.95, -28.25],  // jersey barrier 2
-    [2.05, 4.35, -28.95, -28.25],   // jersey barrier 3
-    [-3.40, -2.60, -24.20, -23.40]  // payphone booth
+    [2.05, 4.35, -28.95, -28.25]    // jersey barrier 3
   ];
 
+  // Bespoke 23.glb Lobby #14 AABBs (world = (-localX, 4.30 - localZ))
   var LOBBY_AABBS = [
-    [-2.65, -1.65, 2.68, 3.42], // watchman phone table
-    [-1.72, -0.38, 3.22, 3.88], // TV table
-    [-3.95, -3.45, 1.25, 2.25], // lobby shelf
-    [-3.40, -2.85, 1.92, 2.45], // lobby chair
-    [1.45, 1.75, 0.35, 1.38]    // fuse box flank
+    [-3.80, -2.48, 2.25, 3.75], // Concierge wooden desk (wall-extended so pushout stays inside room)
+    [-2.41, -2.03, 2.76, 3.14], // Concierge stool
+    [-3.80, -2.96, 5.61, 6.29], // Fusebox cabinet
+    [3.18, 3.80, 1.98, 3.32],   // Mailbox bank
+    [1.90, 3.80, 4.10, 6.80],   // Stair flight footprint
+    [1.45, 3.80, 6.78, 8.60]    // Stair landing + support pillar
   ];
 
   // Apt 14 local AABBs (offset by OX = 40.0)
@@ -129,21 +128,28 @@
 
     // --- YARD + LOBBY ---
     x = Math.max(-7.35, Math.min(7.35, x));
-    z = Math.max(-29.15, Math.min(4.42, z)); // PO-2 fence hard barrier at z = -29.8!
+    z = Math.max(-29.15, Math.min(9.55, z)); // PO-2 fence hard barrier at z = -29.8!
 
     if (st.insideLobby || z > -0.05) {
       var elevOpen = st.panelSolved && st.elevDoorAnim > 0.55;
-      var maxX = (elevOpen && z > 1.52 && z < 2.88) ? 2.88 : 1.48;
-      x = Math.max(-3.75, Math.min(maxX, x));
-      z = Math.max(st.doorOpen ? -29.15 : 0.35, Math.min(4.42, z));
-      if (x > 1.52 && (z < 1.55 || z > 2.85)) { z = Math.max(1.55, Math.min(2.85, z)); }
+      var inElevX = (x > -0.92 && x < 0.02);
+      var maxZ = (elevOpen && inElevX) ? 9.46 : (8.10 - r);
+      var minZ = (st.doorOpen && Math.abs(x) <= 0.65) ? -29.15 : (0.50 + r);
       for (i = 0; i < LOBBY_AABBS.length; i++) {
         res = pushOutAABB(x, z, r, LOBBY_AABBS[i]);
         x = res.x; z = res.z;
       }
+      // Always re-clamp to room outer walls AFTER AABB pushout so wall-hugging props never push outside
+      inElevX = (x > -0.92 && x < 0.02);
+      x = Math.max(-3.20 + r, Math.min(3.20 - r, x));
+      if (z > 8.10 - r && !inElevX) { z = 8.10 - r; }
+      if (z > 8.10) { x = Math.max(-1.05 + r, Math.min(0.15 - r, x)); }
+      maxZ = (elevOpen && inElevX) ? 9.46 : (8.10 - r);
+      minZ = (st.doorOpen && Math.abs(x) <= 0.65) ? -29.15 : (0.50 + r);
+      z = Math.max(minZ, Math.min(maxZ, z));
     } else {
-      // Entrance facade wall: ONLY pass through open doorway (|x| <= 1.05)
-      if (z > -0.45 && (Math.abs(x) > 1.02 || !st.doorOpen)) {
+      // Entrance facade wall: ONLY pass through open doorway (|x| <= 0.68)
+      if (z > -0.45 && (Math.abs(x) > 0.68 || !st.doorOpen)) {
         z = -0.45;
       }
       for (i = 0; i < YARD_AABBS.length; i++) {
@@ -261,16 +267,24 @@
       return { array: new T(ab.slice(off, off + acc.count * c * T.BYTES_PER_ELEMENT)), itemSize: c };
     }
     var texCache = [];
+    var imgTexCache = {};
     if (gltf.textures && gltf.images) {
       gltf.textures.forEach(function(tx, idx) {
-        var imDef = gltf.images[tx.source];
+        var srcIdx = tx.source;
+        var imDef = gltf.images[srcIdx];
         if (!imDef || imDef.bufferView === undefined) { texCache[idx] = null; return; }
+        if (imgTexCache[srcIdx]) { texCache[idx] = imgTexCache[srcIdx]; return; }
         var bytes = getBufView(imDef.bufferView), mime = imDef.mimeType || 'image/png';
         var tex = new THREE.Texture(), img = new Image();
         img.onload = function() { tex.image = img; tex.flipY = false; tex.needsUpdate = true; };
         img.src = 'data:' + mime + ';base64,' + bytesToBase64(bytes);
         tex.encoding = THREE.sRGBEncoding;
+        if (opts.wrapRepeat) { tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping; }
         if (opts.pixelated) { tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; }
+        if (renderer && renderer.capabilities && renderer.capabilities.getMaxAnisotropy) {
+          tex.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
+        }
+        imgTexCache[srcIdx] = tex;
         texCache[idx] = tex;
       });
     }
@@ -282,7 +296,11 @@
       var params = { color: col, roughness: pbr.roughnessFactor !== undefined ? pbr.roughnessFactor : 0.82, metalness: pbr.metallicFactor !== undefined ? pbr.metallicFactor : 0.05, side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide };
       if (pbr.baseColorTexture && texCache[pbr.baseColorTexture.index]) params.map = texCache[pbr.baseColorTexture.index];
       if (m.emissiveTexture && texCache[m.emissiveTexture.index]) { params.emissive = new THREE.Color(0xffffff); params.emissiveMap = texCache[m.emissiveTexture.index]; params.emissiveIntensity = opts.emissiveIntensity || 0.85; }
-      if (m.alphaMode === 'BLEND') { params.transparent = true; params.opacity = pbr.baseColorFactor ? pbr.baseColorFactor[3] : 0.5; }
+      else if (opts.applyEmissiveFactor && m.emissiveFactor && (m.emissiveFactor[0] > 0 || m.emissiveFactor[1] > 0 || m.emissiveFactor[2] > 0)) {
+        params.emissive = new THREE.Color(m.emissiveFactor[0], m.emissiveFactor[1], m.emissiveFactor[2]);
+        params.emissiveIntensity = opts.emissiveIntensity || 0.95;
+      }
+      if (m.alphaMode === 'BLEND') { params.transparent = true; params.opacity = pbr.baseColorFactor ? pbr.baseColorFactor[3] : 0.5; params.depthWrite = false; }
       matCache[idx] = new THREE.MeshStandardMaterial(params);
     });
     var root = new THREE.Group();
@@ -559,13 +577,13 @@
       if (!st.doorOpen && isLookingAt(0.0, 1.35, -0.05, 2.4, 0.60)) return { id: 'door', label: '[E] ОТКРЫТЬ ДВЕРЬ ПОДЪЕЗДА' };
       return null;
     }
-    // Lobby (tight view-cone raycast!)
-    if (!st.intercomDone && isLookingAt(-1.38, 1.25, 0.18, 2.0, 0.65)) return { id: 'intercom', label: '[E] ОТВЕТИТЬ НА ДОМОФОН' };
-    if (isLookingAt(-2.85, 1.38, 0.36, 2.1, 0.65)) return { id: 'mailbox', label: '[E] ПОЧТОВЫЙ ЯЩИК №14' };
-    if (isLookingAt(-2.15, 0.85, 3.05, 2.0, 0.68)) return { id: 'phone', label: '[E] СТАРЫЙ ТЕЛЕФОН' };
-    if (!st.panelSolved && isLookingAt(1.56, 1.45, 0.88, 2.1, 0.65)) return { id: 'fuse', label: '[E] ЭЛЕКТРОЩИТОК' };
-    if (isLookingAt(1.62, 1.24, 1.32, 2.1, 0.60)) return { id: 'elev_call', label: st.panelSolved ? '[E] ВЫЗВАТЬ ЛИФТ' : '[E] КНОПКА ЛИФТА' };
-    if (st.panelSolved && st.elevState === 'open_lobby' && isLookingAt(2.05, 1.28, 1.56, 2.2, 0.55)) return { id: 'elev_up', label: '[E] ПОЕХАТЬ НА 4 ЭТ. (КВ. 14)' };
+    // Lobby #14 bespoke 23.glb (tight view-cone raycast!)
+    if (!st.intercomDone && isLookingAt(-0.95, 1.25, 0.61, 2.0, 0.60)) return { id: 'intercom', label: '[E] ОТВЕТИТЬ НА ДОМОФОН' };
+    if (isLookingAt(3.12, 1.40, 2.65, 2.2, 0.60)) return { id: 'mailbox', label: '[E] ПОЧТОВЫЙ ЯЩИК №14' };
+    if (isLookingAt(-2.83, 0.94, 2.64, 2.2, 0.60)) return { id: 'phone', label: '[E] СТАРЫЙ ТЕЛЕФОН' };
+    if (!st.panelSolved && isLookingAt(-2.98, 1.48, 5.95, 2.2, 0.60)) return { id: 'fuse', label: '[E] ЭЛЕКТРОЩИТОК' };
+    if (isLookingAt(-1.34, 1.28, 8.08, 2.2, 0.55)) return { id: 'elev_call', label: st.panelSolved ? '[E] ВЫЗВАТЬ ЛИФТ' : '[E] КНОПКА ЛИФТА' };
+    if (st.panelSolved && st.elevState === 'open_lobby' && isLookingAt(-0.45, 1.28, 9.01, 2.3, 0.55)) return { id: 'elev_up', label: '[E] ПОЕХАТЬ НА 4 ЭТ. (КВ. 14)' };
     return null;
   }
 
@@ -839,7 +857,7 @@
           showSub('4-й этаж. Дверь КВ. 14 приоткрыта.', 3.0);
         } else {
           st.floor = 'lobby'; st.elevState = 'open_lobby'; st.elevDoorTarget = 1.0;
-          p.x = 2.35; p.z = 2.2; p.yaw = Math.PI / 2;
+          p.x = -0.45; p.z = 9.01; p.yaw = 0.0;
           global.STERTY_AUDIO.setInsideMix(true, false);
           global.STERTY_AUDIO.playElevDoorSlide(true);
           updateObjective();
@@ -876,7 +894,7 @@
       var col = resolveCollisions(p.x + p.vx * dt, p.z + p.vz * dt);
       p.x = col.x; p.z = col.z;
 
-      st.hidden = st.floor === 'lobby' && st.insideLobby && mv.crouch && p.x < -2.3 && p.z > 2.9;
+      st.hidden = st.floor === 'lobby' && st.insideLobby && mv.crouch && ((p.x < -1.9 && p.z > 1.9 && p.z < 4.0) || (p.x > 1.6 && p.z > 6.2));
       if (hideBadge) hideBadge.classList.toggle('show', st.hidden);
 
       if (curSpd > 0.15) {
@@ -920,8 +938,8 @@
 
     if (lobby) {
       st.doorAnim += (st.doorTarget - st.doorAnim) * Math.min(1, dt * 4.2);
-      lobby.doorPivotL.rotation.y = st.doorAnim * 1.45;
-      lobby.doorPivotR.rotation.y = -st.doorAnim * 1.45;
+      lobby.doorPivotL.rotation.y = -st.doorAnim * 1.45;
+      lobby.doorPivotR.rotation.y = st.doorAnim * 1.45;
       st.elevDoorAnim += (st.elevDoorTarget - st.elevDoorAnim) * Math.min(1, dt * 2.4);
       lobby.applyElevDoors(st.elevDoorAnim);
       if (apt14) apt14.applyElevDoors(st.floor === 'apt14' ? st.elevDoorAnim : 1.0);
@@ -994,7 +1012,7 @@
     porchLight = new THREE.PointLight(0xffa44c, 3.2, 16, 1.7); porchLight.position.set(0.0, 2.7, -1.5); scene.add(porchLight);
     streetLamp1 = new THREE.PointLight(0xff9440, 2.6, 16, 1.8); streetLamp1.position.set(-1.62, 4.35, -14.8); scene.add(streetLamp1);
     streetLamp2 = new THREE.PointLight(0xff9440, 2.0, 15, 1.8); streetLamp2.position.set(1.62, 4.35, -7.8); scene.add(streetLamp2);
-    lobbyLampMain = new THREE.PointLight(0x78b4ac, 1.55, 9.0, 1.9); lobbyLampMain.position.set(-1.2, 2.86, 2.25); scene.add(lobbyLampMain);
+    lobbyLampMain = new THREE.PointLight(0x90d0cc, 1.55, 9.5, 1.8); lobbyLampMain.position.set(-0.20, 2.95, 4.65); scene.add(lobbyLampMain);
     elevShaftLight = new THREE.PointLight(0x7faab5, 0.0, 3.8, 1.8); elevShaftLight.position.set(1.22, 2.25, 2.20); scene.add(elevShaftLight);
     strobeLight = new THREE.PointLight(0xd8eeff, 0.0, 16, 1.3); scene.add(strobeLight);
     flashlight = new THREE.SpotLight(0xffe8c2, 0.0, 13.0, Math.PI / 5.2, 0.45, 1.6); scene.add(flashlight); scene.add(flashlight.target);
@@ -1063,6 +1081,8 @@
     openModal: openModal, closeAllModals: closeAllModals, triggerPTShift: triggerPTShift,
     fireFlash: fireFlash, tryInteract: tryInteract,
     selectBagItem: function(k, t, id) { if (global.STERTY_BAG3D) global.STERTY_BAG3D.selectItem(k, t, id); },
+    isLobbyReady: function() { return !!(lobby && lobby.group && lobby.group.userData && lobby.group.userData.glbReady); },
+    getLobbyInfo: function() { return lobby ? { ready: !!lobby.group.userData.glbReady, glb: lobby.group.userData.loadedGLB || null, elevL: lobby.getElevDoorL ? !!lobby.getElevDoorL() : false, elevR: lobby.getElevDoorR ? !!lobby.getElevDoorR() : false } : null; },
     toggleDebug: function() { debugVisible = !debugVisible; if (debugHud) debugHud.classList.toggle('show', debugVisible); }
   };
 

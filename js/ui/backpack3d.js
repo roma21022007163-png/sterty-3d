@@ -267,34 +267,28 @@
     bagPivot = new THREE.Group();
     bagScene.add(bagPivot);
 
-    bagMeshes.ticket = new THREE.Mesh(
-      new THREE.BoxGeometry(1.18, 0.74, 0.03),
-      new THREE.MeshStandardMaterial({
-        map: makeCardTex('АВТОБУС №47 · 23:41', 'БИЛЕТ МОКРЫЙ', 'СЕРИЯ П-09 · КВ. 14', '#cfc4ac', '#1c1915', '#c45242'),
-        roughness: 0.85, metalness: 0.02
-      })
+    function makeCardMesh(w, h, d, frontMat, backHex, backLabel, edgeHex) {
+      var bTex = makeCardTex('ОБОРОТ', backLabel, 'СТЁРТЫЙ · 23:41', backHex, '#2c2822', '#70685c');
+      var backMat = new THREE.MeshStandardMaterial({ map: bTex, roughness: 0.92, metalness: 0.0 });
+      var edgeMat = new THREE.MeshStandardMaterial({ color: edgeHex, roughness: 0.94, metalness: 0.0 });
+      return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [edgeMat, edgeMat, edgeMat, edgeMat, frontMat, backMat]);
+    }
+    bagMeshes.ticket = makeCardMesh(1.18, 0.74, 0.035,
+      new THREE.MeshStandardMaterial({ map: makeCardTex('АВТОБУС №47 · 23:41', 'БИЛЕТ МОКРЫЙ', 'СЕРИЯ П-09 · КВ. 14', '#cfc4ac', '#1c1915', '#c45242'), roughness: 0.85 }),
+      '#bfb298', 'ГОРОДСКОЙ ТРАНСПОРТ · ШТАМП 47', 0x9a8f7a
     );
-    bagMeshes.note = new THREE.Mesh(
-      new THREE.BoxGeometry(1.12, 0.78, 0.03),
-      new THREE.MeshStandardMaterial({
-        map: makeCardTex('ЗАПИСКА КАТИ', 'НЕ САДИСЬ НА 47-Й', 'I ↑  ·  II ↓  ·  III ↑', '#ddd5c2', '#1b1a17', '#8f2d24'),
-        roughness: 0.88, metalness: 0.0
-      })
+    bagMeshes.note = makeCardMesh(1.12, 0.78, 0.03,
+      new THREE.MeshStandardMaterial({ map: makeCardTex('ЗАПИСКА КАТИ', 'НЕ САДИСЬ НА 47-Й', 'I ↑  ·  II ↓  ·  III ↑', '#ddd5c2', '#1b1a17', '#8f2d24'), roughness: 0.88 }),
+      '#cec5b0', 'СЛОЖЕННЫЙ ЛИСТОК В КЛЕТКУ', 0xa69d8a
     );
     bagMeshes.cam = makeDetailedCamera();
-    bagMeshes.fuse = new THREE.Mesh(
-      new THREE.BoxGeometry(1.16, 0.72, 0.03),
-      new THREE.MeshStandardMaterial({
-        map: makeCardTex('ЭЛЕКТРОЩИТОК №4', 'I ↑  ·  II ↓  ·  III ↑', 'ЛИФТ · МАГН. ЗАМОК', '#222b2e', '#eef4f2', '#d4964f'),
-        roughness: 0.80, metalness: 0.05
-      })
+    bagMeshes.fuse = makeCardMesh(1.16, 0.72, 0.036,
+      new THREE.MeshStandardMaterial({ map: makeCardTex('ЭЛЕКТРОЩИТОК №4', 'I ↑  ·  II ↓  ·  III ↑', 'ЛИФТ · МАГН. ЗАМОК', '#222b2e', '#eef4f2', '#d4964f'), roughness: 0.80 }),
+      '#2a3234', 'ИНСТРУКЦИЯ ЖЭУ-4 · 220В', 0x1a2022
     );
-    bagMeshes.receipt = new THREE.Mesh(
-      new THREE.BoxGeometry(0.76, 1.08, 0.025),
-      new THREE.MeshStandardMaterial({
-        map: makeCardTex('КИОСК У ЛЮДЫ', 'ЧЕК №14 · 23:41', '«НЕ ХОДИ В ЧЕТВЁРТЫЙ»', '#e8e2d4', '#1a1916', '#5e6b66'),
-        roughness: 0.92, metalness: 0.0
-      })
+    bagMeshes.receipt = makeCardMesh(0.76, 1.08, 0.028,
+      new THREE.MeshStandardMaterial({ map: makeCardTex('КИОСК У ЛЮДЫ', 'ЧЕК №14 · 23:41', '«НЕ ХОДИ В ЧЕТВЁРТЫЙ»', '#e8e2d4', '#1a1916', '#5e6b66'), roughness: 0.92 }),
+      '#d9d2c4', 'КАССОВАЯ ЛЕНТА · ТЕРМОБУМАГА', 0xb4ac9c
     );
     bagMeshes.radio = makeDetailedRadio();
 
@@ -343,6 +337,7 @@
     var st = global.STERTY_STATE.state;
     var nState = document.getElementById('slotNoteState');
     if (nState) nState.textContent = st.noteRead ? 'Найдена' : 'Не найдена';
+    applyProgressiveSlots();
     var cState = document.getElementById('slotCamState');
     if (cState) cState.textContent = 'Зарядов: ' + st.frames + ' / ' + st.maxFrames;
     var fState = document.getElementById('slotFuseState');
@@ -365,6 +360,17 @@
     renderer.autoClear = prevClear;
   }
 
+  // Progressive unlock visibility helper (keep starting inventory lean!)
+  function applyProgressiveSlots() {
+    var st = global.STERTY_STATE.state;
+    var f = st.flags || {};
+    var sr = document.getElementById('slotReceipt');
+    var sf = document.getElementById('slotFuse');
+    var srad = document.getElementById('slotRadio');
+    if (sr) sr.style.display = f.kioskVisited ? '' : 'none';
+    if (sf) sf.style.display = (f.boardRead || f.phoneUsed || st.panelSolved) ? '' : 'none';
+    if (srad) srad.style.display = (f.phoneUsed || f.radioCaught) ? '' : 'none';
+  }
   function bindSlots() {
     var binds = [
       ['slotTicket', 'ticket', 'Мокрый билет на 47-й маршрут. Выбит в 23:41 — в кармане оказался сам.'],

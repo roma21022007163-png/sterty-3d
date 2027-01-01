@@ -1,222 +1,64 @@
 /* СТЁРТЫЙ — Акт I: js/scenes/lobby.js
- * Clean Rebuild v3:
- *  - Flush-mounted 3D Soviet steel mailbox bank (zero floating!) + mailbox_bank.glb auto-loader
- *  - Real 3D physical elevator cab (scratched steel walls, floor, dim warm ceiling bulb, button panel)
- *  - Doors physically slide open after fuse box solved (I↑·II↓·III↑) so player can walk inside & ride to КВ. 14!
- *  - Phone visibly seated on apt_table.glb, derelict_shelf & derelict_chair dressing
- *  - Subtle flickering lobby ceiling tube
+ * Bespoke Blender Lobby #14 integration (v6):
+ *  - Loads assets/models/lobby14_unique.glb (optimized from 23.glb: 9,688 tris, 4x 1024px POT JPEGs, 1.42 MB)
+ *  - Aligned 180 deg Y + Z=3.94 so entrance doorway sits cleanly at world (0, 0, 0) linking to the yard
+ *  - Separate Elevator_Door_L / Elevator_Door_R nodes slide open along X on fusebox unlock (I↑·II↓·III↑)
+ *  - Entrance_Door_L_* / Entrance_Door_R_* reparented to hinge pivots so doors swing open smoothly
+ *  - Real volna_radio.glb & apt_phone.glb Box3-grounded onto Concierge_TableTop (y = 0.84)
+ *  - Fixes Concierge_Stool_Leg_NE symmetry offset (x = 3.061 -> 2.361)
+ *  - Moody Soviet horror lighting: cool fluorescent tubes, warm mailbox sconce, dim amber elevator cab slit
  */
 (function(global) {
   'use strict';
+
+  function groundToY(obj, targetY) {
+    obj.updateMatrixWorld(true);
+    var box = new THREE.Box3().setFromObject(obj);
+    if (isFinite(box.min.y)) {
+      obj.position.y += (targetY - box.min.y);
+      obj.updateMatrixWorld(true);
+    }
+  }
 
   function build(ctx) {
     var scene = ctx.scene;
     var bundle = ctx.bundle;
 
-    var lobbyFluoroMats = [];
-    var sovTileTex = ctx.makeDataTex(bundle.sov_tile, 4, 3, true);
-    var sovGreenTex = ctx.makeDataTex(bundle.sov_wall_green, 3, 1, true);
-    var stuccoTex = ctx.makeDataTex(bundle.stucco_diff, 3, 2, true);
-
-    var ceilPBR = ctx.loadPBR('assets/textures/concrete002', { rx: 3, ry: 3, hasAO: false });
-    var landingPBR = ctx.loadPBR('assets/textures/concrete029', { rx: 2, ry: 2, hasAO: true });
-
-    var lobbyGroup = ctx.decodePackedModel(bundle.lobby, {
-      tint: 0x6f7f7c,
-      doubleSide: true,
-      onMaterial: function(m, params) {
-        if (m.n === 'PSX_glass') { params.transparent = true; params.opacity = 0.22; params.roughness = 0.22; params.color = new THREE.Color(0x4c6f78); }
-        if (m.n === 'PSX_wall') { params.color = new THREE.Color(0x3a4645); params.roughness = 0.94; params.metalness = 0.02; }
-        if (m.n === 'PSX_trim' || m.n === 'PSX_stone') { params.color = new THREE.Color(0x465250); params.roughness = 0.92; params.metalness = 0.04; }
-        if (m.n === 'PSX_tile') { params.color = new THREE.Color(0x525d5b); params.roughness = 0.88; }
-        if (m.n === 'PSX_green') { params.emissive = new THREE.Color(0x284840); params.emissiveIntensity = 0.14; }
-        if (m.n === 'PSX_paper') { params.color = new THREE.Color(0x4a5250); params.roughness = 0.94; }
-        if (m.n === 'PSX_mail' || m.n === 'PSX_metal') { params.color = new THREE.Color(0x4a5454); params.roughness = 0.68; params.metalness = 0.22; }
-        if (m.n === 'PSX_light' || m.n === 'PSX_dim') { params.emissive = new THREE.Color(0x88c2b8); params.emissiveIntensity = m.n === 'PSX_light' ? 0.90 : 0.22; }
-      },
-      onMesh: function(mesh, nd) {
-        var nm = nd.n || '';
-        if (nm.indexOf('07_GlazedAutomaticDoorFacade') === 0 && (mesh.userData.matName === 'PSX_glass' || mesh.userData.matName === 'PSX_metal' || mesh.userData.matName === 'PSX_paper')) mesh.visible = false;
-        if (nm.indexOf('08_ElevatorDoorFrame') === 0 && (mesh.userData.matName === 'PSX_mail' || mesh.userData.matName === 'PSX_dark')) mesh.visible = false;
-        if (nm.indexOf('15_BronzeTwinFluorescent') === 0 && mesh.userData.matName === 'PSX_light') lobbyFluoroMats.push(mesh.material);
-      }
-    });
-    lobbyGroup.position.set(-1.2, 0.0, 2.4);
+    var lobbyGroup = new THREE.Group();
     lobbyGroup.name = 'LOBBY_GROUP';
     scene.add(lobbyGroup);
 
-    var ceilMat = new THREE.MeshStandardMaterial({
-      color: 0x7c8682, map: ceilPBR.map, normalMap: ceilPBR.normalMap,
-      normalScale: new THREE.Vector2(0.7, 0.7), roughnessMap: ceilPBR.roughnessMap, roughness: 0.94, metalness: 0.0
-    });
-    lobbyGroup.traverse(function(ch) {
-      if (ch.isMesh && ch.position.y > 2.8 && ch.material) ch.material = ceilMat;
-    });
+    // Local space container aligned with yard entrance:
+    // world(x, y, z) = (-localX, localY, 4.30 - localZ)
+    var lobbyInner = new THREE.Group();
+    lobbyInner.name = 'LOBBY14_TRANSFORM';
+    lobbyInner.rotation.y = Math.PI;
+    lobbyInner.position.set(0.0, 0.0, 4.30);
+    lobbyGroup.add(lobbyInner);
 
-    // Back wall upper stucco + lower Soviet green wainscot
-    var backWallUpper = new THREE.Mesh(
-      new THREE.BoxGeometry(6.28, 1.90, 0.16),
-      new THREE.MeshStandardMaterial({ map: stuccoTex, color: 0x3a4645, roughness: 0.96, metalness: 0.0, side: THREE.DoubleSide })
-    );
-    backWallUpper.position.set(-1.2, 2.26, 4.82);
-    var backWallLower = new THREE.Mesh(
-      new THREE.BoxGeometry(6.28, 1.26, 0.16),
-      new THREE.MeshStandardMaterial({ map: sovGreenTex, color: 0x31433e, roughness: 0.94, metalness: 0.0, side: THREE.DoubleSide })
-    );
-    backWallLower.position.set(-1.2, 0.70, 4.82);
-    lobbyGroup.add(backWallUpper, backWallLower);
+    var lobbyFluoroMats = [];
+    var elevDoorL = null, elevDoorR = null;
+    var elevDoorLBaseX = 0.105, elevDoorRBaseX = 0.795;
+    var elevCallLedMat = new THREE.MeshBasicMaterial({ color: 0x483834 });
+    var currentElevOpen = 0.0;
 
-    // Floor tile strip + Concrete029 landing
-    var tileStrip = new THREE.Mesh(
-      new THREE.PlaneGeometry(5.6, 4.4),
-      new THREE.MeshStandardMaterial({ map: sovTileTex, color: 0x4b5856, roughness: 0.90, metalness: 0.02, transparent: true, opacity: 0.56 })
-    );
-    tileStrip.rotation.x = -Math.PI / 2; tileStrip.position.set(-1.2, 0.083, 2.4);
-    lobbyGroup.add(tileStrip);
+    // Hinge pivots for entrance doors (created immediately so engine.js can always animate them)
+    var doorPivotL = new THREE.Group();
+    doorPivotL.name = 'DOOR_PIVOT_L';
+    doorPivotL.position.set(-0.70, 0.0, 3.935);
+    var doorPivotR = new THREE.Group();
+    doorPivotR.name = 'DOOR_PIVOT_R';
+    doorPivotR.position.set(0.70, 0.0, 3.935);
+    lobbyInner.add(doorPivotL, doorPivotR);
 
-    var landGeo = new THREE.PlaneGeometry(2.2, 1.6);
-    landGeo.setAttribute('uv2', new THREE.BufferAttribute(landGeo.attributes.uv.array, 2));
-    var landMesh = new THREE.Mesh(landGeo, new THREE.MeshStandardMaterial({
-      color: 0x626b6d, map: landingPBR.map, normalMap: landingPBR.normalMap,
-      roughnessMap: landingPBR.roughnessMap, aoMap: landingPBR.aoMap, aoMapIntensity: 0.45, roughness: 0.80, metalness: 0.0
-    }));
-    landMesh.rotation.x = -Math.PI / 2; landMesh.position.set(0.0, 0.085, 1.1);
-    lobbyGroup.add(landMesh);
-
-    // Stair door (ЛЕСТНИЦА ↑)
-    var trimTex = ctx.makeDataTex(bundle.lobby.im[4], 3, 1, true);
-    var stairDoorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.26, 2.24, 0.06), new THREE.MeshStandardMaterial({ map: trimTex, color: 0x4a4c47, roughness: 0.88, metalness: 0.08 }));
-    stairDoorFrame.position.set(-1.2, 1.20, 4.71);
-    var stairDoorLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.06, 2.08, 0.05), new THREE.MeshStandardMaterial({ color: 0x1d272a, roughness: 0.90, metalness: 0.08 }));
-    stairDoorLeaf.position.set(-1.2, 1.12, 4.655);
-    var stairHandle = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.03, 0.05), new THREE.MeshStandardMaterial({ color: 0x626b69, roughness: 0.5, metalness: 0.6 }));
-    stairHandle.position.set(-0.82, 1.06, 4.615);
-    lobbyGroup.add(stairDoorFrame, stairDoorLeaf, stairHandle);
-
-    var stSignC = document.createElement('canvas'); stSignC.width = 160; stSignC.height = 44;
-    var stCtx = stSignC.getContext('2d');
-    stCtx.fillStyle = '#1b2427'; stCtx.fillRect(0, 0, 160, 44);
-    stCtx.strokeStyle = '#5a6866'; stCtx.lineWidth = 3; stCtx.strokeRect(2, 2, 156, 40);
-    stCtx.fillStyle = '#b9c6c2'; stCtx.font = 'bold 20px monospace'; stCtx.textAlign = 'center'; stCtx.textBaseline = 'middle';
-    stCtx.fillText('ЛЕСТНИЦА ↑', 80, 23);
-    var stSign = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.15), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(stSignC) }));
-    stSign.position.set(-1.2, 2.52, 4.66); stSign.rotation.y = Math.PI;
-    lobbyGroup.add(stSign);
-
-    // --- FLUSH-MOUNTED 3D SOVIET MAILBOX BANK (ZERO FLOATING!) ---
-    var mbCv = document.createElement('canvas'); mbCv.width = 256; mbCv.height = 128;
-    var mbx = mbCv.getContext('2d');
-    mbx.fillStyle = '#2d3b42'; mbx.fillRect(0, 0, 256, 128);
-    mbx.strokeStyle = '#627078'; mbx.lineWidth = 4;
-    [0, 64, 128, 192].forEach(function(xx) {
-      mbx.strokeRect(xx + 4, 12, 56, 104);
-      mbx.fillStyle = '#101618'; mbx.fillRect(xx + 14, 24, 36, 7); // mail slot
-    });
-    mbx.fillStyle = '#e0e6e4'; mbx.font = 'bold 22px monospace'; mbx.textAlign = 'center';
-    mbx.fillText('12', 32, 68); mbx.fillText('13', 96, 68);
-    mbx.fillStyle = '#e86854'; mbx.fillText('14', 160, 68);
-    mbx.fillStyle = '#e0e6e4'; mbx.fillText('15', 224, 68);
-    var mbTex = new THREE.CanvasTexture(mbCv); mbTex.encoding = THREE.sRGBEncoding;
-
-    var mbGroup = new THREE.Group();
-    var mbHousing = new THREE.Mesh(
-      new THREE.BoxGeometry(1.18, 0.62, 0.18),
-      new THREE.MeshStandardMaterial({ color: 0x323f46, roughness: 0.72, metalness: 0.35 })
-    );
-    var mbFace = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.12, 0.56),
-      new THREE.MeshStandardMaterial({ map: mbTex, roughness: 0.68, metalness: 0.25 })
-    );
-    mbFace.position.z = 0.092;
-    // Steel wall mounting rails seated flush into lobby front wall
-    var mbSupportL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.08, 0.10), new THREE.MeshStandardMaterial({ color: 0x262f34, metalness: 0.5 }));
-    mbSupportL.position.set(-0.48, -0.82, -0.04);
-    var mbSupportR = mbSupportL.clone(); mbSupportR.position.x = 0.48;
-    mbGroup.add(mbHousing, mbFace, mbSupportL, mbSupportR);
-    mbGroup.position.set(-2.85, 1.38, 0.36); // flush against front lobby concrete wall
-    mbGroup.visible = false; // Replaced by real mailbox_bank.glb flush on lobby wall!
-    ctx.placeGLBUrl(lobbyGroup, 'assets/models/mailbox_bank.glb', 'mailbox_bank', -2.85, 1.12, 0.52, Math.PI, 1.1, { pixelated: true, tint: 0xb8c4c8 });
-
-    // Optional mailbox_bank.glb auto-loader upgrade
-    // Built-in flush-mounted steel Soviet mailbox bank active (zero 404 console errors).
-
-    // PODYEZD_PSX modular lobby dressing
-    var podAtlasTex = ctx.makeDataTex(bundle.pod.atlas, 1, 1, true);
-    var podMat = new THREE.MeshStandardMaterial({ map: podAtlasTex, color: 0x5c6866, roughness: 0.92, metalness: 0.06, side: THREE.DoubleSide });
-    function addPod(key, x, y, z, rotY, sc) {
-      var m = new THREE.Mesh(ctx.buildGeo(bundle.pod.models[key]), podMat);
-      m.position.set(x, y, z);
-      if (rotY) m.rotation.y = rotY;
-      if (sc) m.scale.setScalar(sc);
-      lobbyGroup.add(m);
-      return m;
+    function applyElevDoors(t) {
+      var open = Math.max(0, Math.min(1, t));
+      currentElevOpen = open;
+      if (elevDoorL) elevDoorL.position.x = elevDoorLBaseX - open * 0.56;
+      if (elevDoorR) elevDoorR.position.x = elevDoorRBaseX + open * 0.56;
     }
-    addPod('panel', 1.62, 0.08, 0.82, -Math.PI / 2, 0.92);
-    addPod('stair', -3.92, 0.28, 4.62, 0, 0.92);
-    addPod('winrad', -3.98, 0.08, 3.85, Math.PI / 2, 0.90);
-    addPod('lamp', -0.25, 0.56, 0.24, 0, 0.95);
-    addPod('lamp', 1.38, 0.52, 0.95, -Math.PI / 2, 0.90);
-    addPod('ash', 1.24, 0.08, 0.52, 0.4, 1.35);
 
-    // Hidden chalk clue revealed by camera flash [C]
-    var chalkCv = document.createElement('canvas'); chalkCv.width = 512; chalkCv.height = 256;
-    var chx = chalkCv.getContext('2d');
-    chx.clearRect(0, 0, 512, 256);
-    chx.fillStyle = 'rgba(232,240,236,0.92)'; chx.font = 'bold 54px monospace'; chx.textAlign = 'center';
-    chx.fillText('КВ. 14 · 23:41', 256, 108);
-    chx.font = 'bold 34px monospace'; chx.fillText('I ↑   II ↓   III ↑', 256, 174);
-    var chalkTex = new THREE.CanvasTexture(chalkCv); chalkTex.encoding = THREE.sRGBEncoding;
-    var hiddenChalkMat = new THREE.MeshBasicMaterial({ map: chalkTex, transparent: true, opacity: 0.0, depthWrite: false });
-    var hiddenChalkMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.72), hiddenChalkMat);
-    hiddenChalkMesh.position.set(0.0, 1.82, 4.32); hiddenChalkMesh.rotation.y = Math.PI;
-    lobbyGroup.add(hiddenChalkMesh);
-
-    var clueC = document.createElement('canvas'); clueC.width = 128; clueC.height = 64;
-    var cCtx = clueC.getContext('2d');
-    cCtx.fillStyle = '#182022'; cCtx.fillRect(0, 0, 128, 64);
-    cCtx.fillStyle = '#d4c8a6'; cCtx.font = 'bold 20px monospace'; cCtx.textAlign = 'center'; cCtx.textBaseline = 'middle';
-    cCtx.fillText('I↑ II↓ III↑', 64, 34);
-    var clueMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(clueC), transparent: true, opacity: 0.14 });
-    var clueSign = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.21), clueMat);
-    clueSign.position.set(1.62, 1.72, 1.24); clueSign.rotation.y = -Math.PI / 2;
-    lobbyGroup.add(clueSign);
-
-    // Transom seal & outward-opening glass entrance doors
-    var transomSeal = new THREE.Mesh(
-      new THREE.BoxGeometry(2.60, 0.72, 0.34),
-      new THREE.MeshStandardMaterial({ color: 0x1b2326, roughness: 0.90, metalness: 0.12 })
-    );
-    transomSeal.position.set(0.0, 2.86, 0.0);
-    lobbyGroup.add(transomSeal);
-
-    var doorFrameMat = new THREE.MeshStandardMaterial({ color: 0x4b4437, roughness: 0.76, metalness: 0.32 });
-    var doorGlassMat = new THREE.MeshStandardMaterial({
-      color: 0x5d828c, transparent: true, opacity: 0.26, roughness: 0.18, metalness: 0.18, side: THREE.DoubleSide, depthWrite: false
-    });
-    var doorBarMat = new THREE.MeshStandardMaterial({ color: 0x9aa4a0, roughness: 0.45, metalness: 0.55 });
-    function makeDoorLeaf(dir) {
-      var grp = new THREE.Group();
-      var w = 1.11, h = 2.46, cx = dir * w * 0.5;
-      var glass = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.12, h - 0.16), doorGlassMat); glass.position.set(cx, h * 0.5, 0.0);
-      var topRail = new THREE.Mesh(new THREE.BoxGeometry(w, 0.10, 0.06), doorFrameMat); topRail.position.set(cx, h - 0.05, 0.0);
-      var botRail = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, 0.06), doorFrameMat); botRail.position.set(cx, 0.06, 0.0);
-      var stileOuter = new THREE.Mesh(new THREE.BoxGeometry(0.08, h, 0.06), doorFrameMat); stileOuter.position.set(dir * 0.04, h * 0.5, 0.0);
-      var stileInner = new THREE.Mesh(new THREE.BoxGeometry(0.08, h, 0.06), doorFrameMat); stileInner.position.set(dir * (w - 0.04), h * 0.5, 0.0);
-      var pushBar = new THREE.Mesh(new THREE.BoxGeometry(w - 0.16, 0.05, 0.08), doorBarMat); pushBar.position.set(cx, 1.08, -0.04);
-      var handlePlate = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 0.05), doorBarMat); handlePlate.position.set(dir * (w - 0.22), 1.08, -0.06);
-      grp.add(glass, topRail, botRail, stileOuter, stileInner, pushBar, handlePlate);
-      return grp;
-    }
-    var doorPivotL = new THREE.Group(); doorPivotL.position.set(-1.12, 0.08, -0.04); doorPivotL.add(makeDoorLeaf(1));
-    var doorPivotR = new THREE.Group(); doorPivotR.position.set(1.12, 0.08, -0.04); doorPivotR.add(makeDoorLeaf(-1));
-    lobbyGroup.add(doorPivotL, doorPivotR);
-
-    // Interactive halos
-    var mailHalo = ctx.makeHaloMesh(0xffae52, 0.80, 0.28); mailHalo.position.set(-2.85, 1.34, 0.52); lobbyGroup.add(mailHalo);
-    var intercomLed = ctx.makeHaloMesh(0xff4230, 0.34, 0.65); intercomLed.position.set(-1.38, 1.25, 0.18); lobbyGroup.add(intercomLed);
-    var panelLed = ctx.makeHaloMesh(0xff7733, 0.38, 0.52); panelLed.position.set(1.48, 1.48, 0.96); lobbyGroup.add(panelLed);
-
-    // Elevator floor LED counter + physical call button
+    // Dynamic elevator floor LED display (placed right above the elevator frame)
     var elevCanvas = document.createElement('canvas'); elevCanvas.width = 160; elevCanvas.height = 64;
     var elevCtx = elevCanvas.getContext('2d');
     var elevTex = new THREE.CanvasTexture(elevCanvas); elevTex.encoding = THREE.sRGBEncoding;
@@ -229,54 +71,169 @@
       elevTex.needsUpdate = true;
     }
     drawElevFloor(14, false);
-    var elevSign = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.18), new THREE.MeshBasicMaterial({ map: elevTex }));
-    elevSign.position.set(1.56, 2.74, 2.20); elevSign.rotation.y = -Math.PI / 2;
-    lobbyGroup.add(elevSign);
+    var elevSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.46, 0.18),
+      new THREE.MeshBasicMaterial({ map: elevTex })
+    );
+    // In lobbyInner local coords: Elevator_Plaque_KV14_LED is at (0.45, 2.50, -3.746), facing +Z
+    elevSign.position.set(0.45, 2.50, -3.732);
+    lobbyInner.add(elevSign);
 
-    var elevCallPlate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.24, 0.14), new THREE.MeshStandardMaterial({ color: 0x20282c, roughness: 0.5, metalness: 0.65 }));
-    elevCallPlate.position.set(1.62, 1.24, 1.32);
-    var elevCallLedMat = new THREE.MeshBasicMaterial({ color: 0x483834 });
-    var elevCallLed = new THREE.Mesh(new THREE.CircleGeometry(0.026, 12), elevCallLedMat);
-    elevCallLed.position.set(1.59, 1.28, 1.32); elevCallLed.rotation.y = -Math.PI / 2;
-    lobbyGroup.add(elevCallPlate, elevCallLed);
+    // Subtle dark backing trim sealing gap between yard's wider facade opening and 23.glb's 1.40m jambs
+    var sealMat = new THREE.MeshStandardMaterial({ color: 0x1e2423, roughness: 0.94, metalness: 0.08 });
+    var sealW = new THREE.Mesh(new THREE.BoxGeometry(0.58, 2.66, 0.28), sealMat);
+    sealW.position.set(-1.04, 1.33, 4.04);
+    var sealE = new THREE.Mesh(new THREE.BoxGeometry(0.58, 2.66, 0.28), sealMat);
+    sealE.position.set(1.04, 1.33, 4.04);
+    var sealTop = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.56, 0.28), sealMat);
+    sealTop.position.set(0.0, 2.52, 4.04);
+    lobbyInner.add(sealW, sealE, sealTop);
 
-    // --- REAL 3D PHYSICAL ELEVATOR CAB (player can ACTUALLY step inside!) ---
-    var elevDoorTex = ctx.makeDataTex(bundle.lobby.im[5], 1, 1, true);
-    var cabWallMat = new THREE.MeshStandardMaterial({ color: 0x3b4442, roughness: 0.74, metalness: 0.34, side: THREE.DoubleSide });
-    var cabFloorMat = new THREE.MeshStandardMaterial({ color: 0x202527, roughness: 0.85, metalness: 0.45 });
-    var cabBack = new THREE.Mesh(new THREE.BoxGeometry(0.10, 2.52, 1.54), cabWallMat); cabBack.position.set(3.16, 1.34, 2.20);
-    var cabSideN = new THREE.Mesh(new THREE.BoxGeometry(1.52, 2.52, 0.10), cabWallMat); cabSideN.position.set(2.42, 1.34, 1.44);
-    var cabSideS = new THREE.Mesh(new THREE.BoxGeometry(1.52, 2.52, 0.10), cabWallMat); cabSideS.position.set(2.42, 1.34, 2.96);
-    var cabFloor = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.08, 1.54), cabFloorMat); cabFloor.position.set(2.42, 0.08, 2.20);
-    var cabCeil = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.10, 1.54), cabWallMat); cabCeil.position.set(2.42, 2.58, 2.20);
-    var cabBulb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 0.32), new THREE.MeshBasicMaterial({ color: 0xffd596 }));
-    cabBulb.position.set(2.42, 2.51, 2.20);
-    var cabLight = new THREE.PointLight(0xffb862, 1.15, 4.2, 1.8);
-    cabLight.position.set(2.42, 2.30, 2.20);
-    var cabBtnPanel = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.46, 0.06), new THREE.MeshStandardMaterial({ color: 0x1b2224, metalness: 0.65, roughness: 0.4 }));
-    cabBtnPanel.position.set(2.05, 1.24, 1.52);
-    var cabBtnLed = new THREE.Mesh(new THREE.CircleGeometry(0.025, 12), new THREE.MeshBasicMaterial({ color: 0xffaa44 }));
-    cabBtnLed.position.set(2.05, 1.32, 1.56);
-    lobbyGroup.add(cabBack, cabSideN, cabSideS, cabFloor, cabCeil, cabBulb, cabLight, cabBtnPanel, cabBtnLed);
+    // Hidden chalk clue revealed by camera flash [C] on north wall near elevator
+    var chalkCv = document.createElement('canvas'); chalkCv.width = 512; chalkCv.height = 256;
+    var chx = chalkCv.getContext('2d');
+    chx.clearRect(0, 0, 512, 256);
+    chx.fillStyle = 'rgba(232,240,236,0.94)'; chx.font = 'bold 54px monospace'; chx.textAlign = 'center';
+    chx.fillText('КВ. 14 · 23:41', 256, 108);
+    chx.font = 'bold 34px monospace'; chx.fillText('I ↑   II ↓   III ↑', 256, 174);
+    var chalkTex = new THREE.CanvasTexture(chalkCv); chalkTex.encoding = THREE.sRGBEncoding;
+    var hiddenChalkMat = new THREE.MeshBasicMaterial({ map: chalkTex, transparent: true, opacity: 0.0, depthWrite: false });
+    var hiddenChalkMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.38, 0.68), hiddenChalkMat);
+    hiddenChalkMesh.position.set(2.15, 1.85, -3.77);
+    lobbyInner.add(hiddenChalkMesh);
 
-    // Physical sliding metal elevator doors
-    var elevDoorMat = new THREE.MeshStandardMaterial({ map: elevDoorTex, color: 0x3b484c, roughness: 0.68, metalness: 0.38 });
-    var elevDoorL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.46, 0.74), elevDoorMat);
-    var elevDoorR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.46, 0.74), elevDoorMat);
-    function applyElevDoors(t) {
-      var open = Math.max(0, Math.min(1, t));
-      var sc = Math.max(0.06, 1.0 - open * 0.90);
-      elevDoorL.scale.z = sc;
-      elevDoorR.scale.z = sc;
-      elevDoorL.position.set(1.68, 1.30, 1.83 - open * 0.35);
-      elevDoorR.position.set(1.68, 1.30, 2.57 + open * 0.35);
-      elevDoorL.visible = open < 0.96;
-      elevDoorR.visible = open < 0.96;
-    }
-    applyElevDoors(0.0);
-    lobbyGroup.add(elevDoorL, elevDoorR);
+    var clueC = document.createElement('canvas'); clueC.width = 128; clueC.height = 64;
+    var cCtx = clueC.getContext('2d');
+    cCtx.fillStyle = '#182022'; cCtx.fillRect(0, 0, 128, 64);
+    cCtx.fillStyle = '#d4c8a6'; cCtx.font = 'bold 20px monospace'; cCtx.textAlign = 'center'; cCtx.textBaseline = 'middle';
+    cCtx.fillText('I↑ II↓ III↑', 64, 34);
+    var clueMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(clueC), transparent: true, opacity: 0.14 });
+    var clueSign = new THREE.Mesh(new THREE.PlaneGeometry(0.40, 0.20), clueMat);
+    clueSign.position.set(2.96, 1.98, -1.65);
+    clueSign.rotation.y = -Math.PI / 2;
+    lobbyInner.add(clueSign);
 
-    // eraser_final_v2.glb (CC-BY: Man in Gray Trench Coat (Shaved Head) by SidewalkNZ)
+    // Interactive halos aligned to 23.glb local coordinates
+    var mailHalo = ctx.makeHaloMesh(0xffae52, 0.78, 0.26);
+    mailHalo.position.set(-3.12, 1.40, 1.65);
+    mailHalo.rotation.y = Math.PI / 2;
+    lobbyInner.add(mailHalo);
+
+    var intercomLed = ctx.makeHaloMesh(0xff4230, 0.28, 0.60);
+    intercomLed.position.set(0.95, 1.25, 3.74);
+    intercomLed.rotation.y = Math.PI;
+    lobbyInner.add(intercomLed);
+
+    var panelLed = ctx.makeHaloMesh(0xff7733, 0.36, 0.48);
+    panelLed.position.set(2.93, 1.48, -1.38);
+    panelLed.rotation.y = -Math.PI / 2;
+    lobbyInner.add(panelLed);
+
+    // --- MOODY THREE.JS LIGHTING INSIDE BESPOKE LOBBY #14 ---
+    // Cool fluorescent fill near north elevator wall
+    var fluoroNorth = new THREE.PointLight(0x88beb8, 1.15, 7.5, 1.8);
+    fluoroNorth.position.set(0.45, 2.86, -2.95);
+    lobbyInner.add(fluoroNorth);
+
+    // Warm sconce above mailboxes
+    var mailLight = new THREE.PointLight(0xffb86c, 1.65, 5.2, 1.7);
+    mailLight.position.set(-2.88, 2.08, 1.65);
+    lobbyInner.add(mailLight);
+
+    // Dim amber glow from the elevator cab slit
+    var cabLight = new THREE.PointLight(0xffa64d, 1.35, 5.2, 1.8);
+    cabLight.position.set(0.45, 2.15, -4.65);
+    lobbyInner.add(cabLight);
+
+    // Subtle warm bounce above concierge wooden desk so volna_radio.glb reads crisply
+    var deskLight = new THREE.PointLight(0xffcfa0, 0.72, 3.8, 1.9);
+    deskLight.position.set(2.48, 1.85, 1.30);
+    lobbyInner.add(deskLight);
+
+    // --- LOAD BESPOKE BLENDER LOBBY #14 (lobby14_unique.glb) ---
+    lobbyGroup.userData.glbReady = false;
+    var lobbyLoadPromise = ctx.loadGLBUrl('assets/models/lobby14_unique.glb', {
+      doubleSide: true,
+      wrapRepeat: true,
+      applyEmissiveFactor: true,
+      tint: 0xdce0dc
+    }).then(function(glbObj) {
+      if (!glbObj) {
+        console.error('STERTY lobby: failed to load assets/models/lobby14_unique.glb');
+        return;
+      }
+      glbObj.name = 'LOBBY14_GLB';
+      lobbyInner.add(glbObj);
+
+      var moveDoorL = [];
+      var moveDoorR = [];
+
+      glbObj.traverse(function(ch) {
+        if (!ch.name) return;
+        // Fix Concierge_Stool_Leg_NE double-offset from Blender script (3.061 -> 2.361)
+        if (ch.name === 'Concierge_Stool_Leg_NE' && ch.position.x > 2.6) {
+          ch.position.x = 2.361;
+        }
+        // Separate sliding elevator doors
+        if (ch.name === 'Elevator_Door_L') {
+          elevDoorL = ch;
+          elevDoorLBaseX = ch.position.x;
+        } else if (ch.name === 'Elevator_Door_R') {
+          elevDoorR = ch;
+          elevDoorRBaseX = ch.position.x;
+        } else if (ch.name === 'Elevator_CallButton') {
+          ch.traverse(function(m) {
+            if (m.isMesh) {
+              m.material = elevCallLedMat;
+            }
+          });
+        } else if (ch.name.indexOf('Entrance_Door_L_') === 0) {
+          moveDoorL.push(ch);
+        } else if (ch.name.indexOf('Entrance_Door_R_') === 0) {
+          moveDoorR.push(ch);
+        } else if (ch.name.indexOf('Ceiling_Fluorescent_') === 0 && ch.name.indexOf('Diffuser') !== -1) {
+          ch.traverse(function(m) {
+            if (m.isMesh && m.material) {
+              m.material.emissive = new THREE.Color(0xbce8f5);
+              m.material.emissiveIntensity = 1.15;
+              lobbyFluoroMats.push(m.material);
+            }
+          });
+        } else if (ch.name === 'Mailbox_Sconce_Diffuser') {
+          ch.traverse(function(m) {
+            if (m.isMesh && m.material) {
+              m.material.emissive = new THREE.Color(0xffc278);
+              m.material.emissiveIntensity = 1.25;
+            }
+          });
+        } else if (ch.name === 'Elevator_Cab_LightPanel') {
+          ch.traverse(function(m) {
+            if (m.isMesh && m.material) {
+              m.material.emissive = new THREE.Color(0xffb45c);
+              m.material.emissiveIntensity = 1.35;
+            }
+          });
+        }
+      });
+
+      // Reparent entrance door leaf parts under hinge pivots (offset by pivot local pos)
+      moveDoorL.forEach(function(part) {
+        doorPivotL.add(part);
+        part.position.sub(doorPivotL.position);
+      });
+      moveDoorR.forEach(function(part) {
+        doorPivotR.add(part);
+        part.position.sub(doorPivotR.position);
+      });
+
+      applyElevDoors(currentElevOpen);
+      lobbyGroup.userData.glbReady = true;
+      lobbyGroup.userData.loadedGLB = 'assets/models/lobby14_unique.glb';
+    }).catch(function(err) {
+      console.error('STERTY lobby GLB error:', err);
+    });
+
+    // --- ERASER ENTITY (CC-BY: Man in Gray Trench Coat (Shaved Head) by SidewalkNZ) ---
     var entityGroup = new THREE.Group();
     var entityBody = new THREE.Group();
     var ghostBody = new THREE.Group();
@@ -288,7 +245,8 @@
     ghostBody.position.set(0.08, 0.0, 0.0); ghostBody.visible = false;
     entityGroup.add(entityBody, ghostBody, contactShadow);
     entityGroup.visible = false;
-    lobbyGroup.add(entityGroup);
+    entityGroup.position.set(0.45, 0.0, -4.55); // Inside elevator shaft gap
+    lobbyInner.add(entityGroup);
 
     var ep = bundle.eraser;
     if (ep && ep.parts) {
@@ -316,30 +274,44 @@
       entityGroup.userData.loadedGLB = 'assets/models/eraser_final_v2.glb';
     }).catch(function() {});
 
-    // Staged lobby GLB props (old phone visibly seated on apt_table, derelict shelf & chair!)
+    // --- STAGED REAL GLB PROPS ON CONCIERGE WOODEN DESK (top Y = 0.84) ---
     var propJobs = [
       function() {
-        ctx.placeGLBUrl(lobbyGroup, 'assets/models/apt_table.glb', 'apt_table', -2.15, 0.08, 3.05, 0, 0.82, { tint: 0x9a8f82 });
-        ctx.placeGLBUrl(lobbyGroup, 'assets/models/apt_stool.glb', 'apt_stool', -2.85, 0.08, 2.95, 0.35, 0.85, { tint: 0x8c8276 });
-        ctx.placeGLBUrl(lobbyGroup, 'assets/models/apt_phone.glb', 'apt_phone', -2.15, 0.72, 3.05, Math.PI, 0.92, { ground: false, tint: 0xa8b0ac });
-        ctx.placeGLBUrl(lobbyGroup, 'assets/models/din_table.glb', 'din_table', -1.05, 0.08, 3.55, 0, 0.92, { tint: 0x908476 });
-        ctx.placeGLBUrl(lobbyGroup, 'assets/models/hv3_crt_tv.glb', 'hv3_crt_tv', -1.05, 0.81, 3.55, Math.PI, 1.05, { ground: false, emissiveIntensity: 1.05, tint: 0xc2d0d4 });
-        var crtGlow = new THREE.PointLight(0x8ec0d8, 0.86, 4.2, 2);
-        crtGlow.position.set(-1.05, 1.15, 3.05);
-        lobbyGroup.add(crtGlow);
-        ctx.placeGLBUrl(lobbyGroup, 'assets/models/din_box.glb', 'din_box', -2.35, 0.08, 1.35, 0.22, 0.055, { tint: 0x5e564c });
-        ctx.placeGLBUrl(lobbyGroup, 'assets/models/derelict_shelf.glb', 'lobby_shelf', -3.72, 0.08, 1.72, Math.PI / 2, 0.92, { tint: 0x767c7a });
-        ctx.placeGLBUrl(lobbyGroup, 'assets/models/derelict_chair.glb', 'lobby_chair', -3.12, 0.08, 2.18, 1.1, 0.88, { tint: 0x6e665c });
+        // Real volna_radio.glb neatly grounded on the wooden concierge desk facing the lobby
+        ctx.loadGLBUrl('assets/models/volna_radio.glb', { tint: 0xd0ccc2, doubleSide: true }).then(function(radioObj) {
+          if (!radioObj) return;
+          radioObj.name = 'LOBBY_VOLNA_RADIO';
+          radioObj.scale.setScalar(0.85);
+          radioObj.rotation.y = -Math.PI * 0.62;
+          radioObj.position.set(2.83, 0.84, 1.05);
+          groundToY(radioObj, 0.84);
+          lobbyInner.add(radioObj);
+          if (ctx.placedProps) ctx.placedProps.push(radioObj);
+        }).catch(function() {});
+
+        // Real apt_phone.glb neatly grounded on the other end of the concierge desk
+        ctx.loadGLBUrl('assets/models/apt_phone.glb', { tint: 0xb8beb8, doubleSide: true }).then(function(phoneObj) {
+          if (!phoneObj) return;
+          phoneObj.name = 'LOBBY_APT_PHONE';
+          phoneObj.scale.setScalar(0.88);
+          phoneObj.rotation.y = -Math.PI * 0.5;
+          phoneObj.position.set(2.83, 0.84, 1.66);
+          groundToY(phoneObj, 0.84);
+          lobbyInner.add(phoneObj);
+          if (ctx.placedProps) ctx.placedProps.push(phoneObj);
+        }).catch(function() {});
       }
     ];
 
     return {
       group: lobbyGroup,
+      inner: lobbyInner,
+      loadPromise: lobbyLoadPromise,
       propJobs: propJobs,
       doorPivotL: doorPivotL,
       doorPivotR: doorPivotR,
-      elevDoorL: elevDoorL,
-      elevDoorR: elevDoorR,
+      getElevDoorL: function() { return elevDoorL; },
+      getElevDoorR: function() { return elevDoorR; },
       elevCallLedMat: elevCallLedMat,
       applyElevDoors: applyElevDoors,
       drawElevFloor: drawElevFloor,
