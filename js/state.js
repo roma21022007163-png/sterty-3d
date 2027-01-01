@@ -4,7 +4,7 @@
 
   var STORAGE_ACT = 'sterty_act_sel_v1';
   var STORAGE_GAMMA = 'sterty_gamma_v1';
-  var STORAGE_FLAGS = 'sterty_act1_flags_v8';
+  var STORAGE_FLAGS = 'sterty_act1_flags_v9';
 
   function safeGetStore(k, fb) {
     try { return global.localStorage ? (global.localStorage.getItem(k) || fb) : fb; }
@@ -22,6 +22,9 @@
       phoneUsed: false,
       loopShifted: false,
       radioCaught: false,
+      kettleInspected: false,
+      apt14ReceiptRead: false,
+      apt14ChalkRevealed: false,
       noiseLevel: 0.0,
       screamCount: 0,
       lastScreamAt: -40
@@ -32,6 +35,7 @@
     return {
       phase: 'street',
       ended: false,
+      floor: 'lobby', // 'lobby' | 'apt14'
       frames: 3,
       maxFrames: 3,
       doorOpen: false,
@@ -48,9 +52,15 @@
       elevStep: 0,
       elevTimer: 0,
       elevDoorAnim: 0,
+      elevDoorTarget: 0,
+      elevState: 'powered_off', // powered_off | descending | open_lobby | riding_up | open_apt14 | riding_down
+      elevRideTimer: 0,
+      apt14DoorOpen: false,
+      apt14DoorTarget: 0,
+      apt14DoorAnim: 0,
       eraserStun: 0,
       eraserAggro: 0,
-      eraserZ: 1.55,
+      eraserZ: 2.15,
       eraserX: 2.38,
       stamina: 1.0,
       crouching: false,
@@ -71,7 +81,7 @@
   }
 
   var state = createDefaultState();
-  var player = { x: 0.0, y: 1.62, z: -18.5, yaw: 0.0, pitch: 0.0, bob: 0.0, radius: 0.34 };
+  var player = { x: 0.0, y: 1.62, z: -18.5, yaw: 0.0, pitch: 0.0, vx: 0.0, vz: 0.0, bob: 0.0, radius: 0.35 };
   var keys = {};
   var joyVec = { x: 0, y: 0 };
   var touchFlags = { run: false, crouch: false };
@@ -86,7 +96,7 @@
   }
 
   function isKeyDown(code) {
-    if (!document.hasFocus || !document.hasFocus()) return false;
+    if (document.hasFocus && !document.hasFocus()) return false;
     return !!keys[code];
   }
 
@@ -115,6 +125,9 @@
         phoneUsed: !!state.flags.phoneUsed,
         loopShifted: !!state.flags.loopShifted,
         radioCaught: !!state.flags.radioCaught,
+        kettleInspected: !!state.flags.kettleInspected,
+        apt14ReceiptRead: !!state.flags.apt14ReceiptRead,
+        apt14ChalkRevealed: !!state.flags.apt14ChalkRevealed,
         act: state.act
       }));
     } catch (e) {}
@@ -131,6 +144,9 @@
         state.flags.phoneUsed = !!saved.phoneUsed;
         state.flags.loopShifted = !!saved.loopShifted;
         state.flags.radioCaught = !!saved.radioCaught;
+        state.flags.kettleInspected = !!saved.kettleInspected;
+        state.flags.apt14ReceiptRead = !!saved.apt14ReceiptRead;
+        state.flags.apt14ChalkRevealed = !!saved.apt14ChalkRevealed;
       }
     } catch (e) {}
   }
@@ -143,7 +159,7 @@
     state.gamma = keepGamma;
     state.act = keepAct;
     player.x = 0.0; player.y = 1.62; player.z = -18.5;
-    player.yaw = 0.0; player.pitch = 0.0; player.bob = 0.0;
+    player.yaw = 0.0; player.pitch = 0.0; player.vx = 0.0; player.vz = 0.0; player.bob = 0.0;
     resetInputs();
   }
 

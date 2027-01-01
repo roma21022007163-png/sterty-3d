@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#060b10" />
 <title>СТЁРТЫЙ — Акт I: Ночной подъезд</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23060b10'/%3E%3Crect x='6' y='6' width='20' height='20' fill='none' stroke='%23d4964f' stroke-width='2'/%3E%3Ctext x='16' y='21' font-family='monospace' font-size='14' font-weight='bold' fill='%23ffe2b3' text-anchor='middle'%3E47%3C/text%3E%3C/svg%3E" />
-<link rel="stylesheet" href="css/style.css?v=2" />
+<link rel="stylesheet" href="css/style.css?v=4" />
 </head>
 <body>
 <div id="bootLoader">
@@ -51,7 +51,10 @@
   <span id="gammaVal">1.18</span>
 </div>
 
-<div id="staminaWrap"><div id="staminaFill"></div></div>
+<div id="staminaBox">
+  <div id="staminaLabel">ВЫНОСЛИВОСТЬ</div>
+  <div id="staminaWrap"><div id="staminaFill"></div></div>
+</div>
 <div id="subtitle"></div>
 <div id="promptBox"></div>
 <button id="skipPrologueBtn" type="button" style="display:none;position:fixed;right:max(20px,env(safe-area-inset-right));bottom:calc(max(18px,env(safe-area-inset-bottom)) + 34px);z-index:26;padding:7px 14px;border-radius:3px;background:rgba(9,15,18,0.92);color:#ffe2b3;border:1px solid #d4964f;font:inherit;font-size:11px;letter-spacing:0.08em;cursor:pointer;">ПРОПУСТИТЬ [Space / Esc]</button>
@@ -138,7 +141,7 @@
   </div>
 </div>
 
-<!-- МЕНЮ / ПАУЗА (SH2R + SIGNALIS без центральной коробки) -->
+<!-- МЕНЮ / ПАУЗА -->
 <div id="menuModal" class="modalBack open" role="dialog" aria-modal="true">
   <div class="shMenuWrap">
     <div class="shStamp">П-09 · 23:41 · ПЛЁНКА 01</div>
@@ -151,7 +154,7 @@
       <button class="shItem" id="menuActsToggle" type="button">АКТЫ</button>
       <div class="shDrawer" id="actsDrawer">
         <div class="menuActs">
-          <button class="actBtn cur" data-act="act1" type="button">АКТ I: ПОДЪЕЗД</button>
+          <button class="actBtn cur" data-act="act1" type="button">АКТ I: ПОДЪЕЗД И КВ. 14</button>
           <button class="actBtn" data-act="act2" type="button">АКТ II: АВТОБУС №47</button>
         </div>
       </div>
@@ -163,11 +166,11 @@
       <button class="shItem" id="menuMuteBtn" type="button">ЗВУК: ВКЛ</button>
       <button class="shItem" id="menuArchiveToggle" type="button">АРХИВ</button>
       <div class="shDrawer" id="archiveDrawer">
-        <div>WASD/ЦФЫВ — шаг · Shift — бег (шум) · Q — присед (тихо) · F — фонарь · E — осмотр/дверь · C/Space — вспышка · Tab — 3D рюкзак/радио · F1 — отладка</div>
+        <div>WASD/ЦФЫВ — шаг · Shift — бег (шум) · Q — присед (тихо) · F — фонарь · E — осмотр/дверь/лифт · C/Space — вспышка · Tab — 3D рюкзак/радио · F1 — отладка</div>
         <div class="menuCredit">
           <b>Лицензии:</b> <i>Man in Gray Trench Coat (Shaved Head) by SidewalkNZ</i> (CC-BY).<br>
           Текстуры: ambientCG CC0 (Asphalt025C, Concrete002, Concrete029, Concrete026; Concrete041D в резерве Акта III).<br>
-          Ассеты: PODYEZD PSX Free · AI101 Apartment Lobby · SovietPanelKit PS1 · PSX Post-Soviet Yard v0.1 · Free Horror Vol.3 · Post-Soviet Retro Dining Pack · Soviet Apartment Props.
+          Ассеты: SovietPanelKit PS1 · PSX Post-Soviet Yard v0.1 · PODYEZD PSX Free · PSX-Derelict-Furniture-Standard · Soviet Concrete Fence PO-2 · Vintage Living Room Furniture Pack · PS1/PS2 Kitchen Props · Free Horror Vol.3.
         </div>
       </div>
     </div>
@@ -179,19 +182,20 @@
   <div class="uiCard endCard">
     <div class="endStamp">ПЛЁНКА ЗАКОНЧЕНА · КАДР 03 / 03</div>
     <div class="endTitle">ПЕРЕХОД В АКТ II · АВТОБУС №47 (04:12)</div>
-    <div class="endSub">Щиток сработал, шахта опустела. В кармане остаётся билет на сорок седьмой маршрут.<br><em>(Точка стыка для модуля scene_bus.js в репозитории СТЁРТЫЙ)</em></div>
+    <div class="endSub">П-09 подписан вашим почерком. Последний автобус уходит в депо.<br><em>(Точка стыка для модуля scene_bus.js в репозитории СТЁРТЫЙ)</em></div>
     <button class="endBtn" id="restartBtn" type="button">ЗАНОВО [R]</button>
     <div class="menuCredit">Модель силуэта (CC-BY): Man in Gray Trench Coat (Shaved Head) by SidewalkNZ · ambientCG CC0</div>
   </div>
 </div>
 
-<script src="js/lib/three.min.js?v=2"></script>
-<script src="js/state.js?v=2"></script>
-<script src="js/audio.js?v=2"></script>
-<script src="js/engine.js?v=2"></script>
-<script src="js/scenes/yard.js?v=2"></script>
-<script src="js/scenes/lobby.js?v=2"></script>
-<script src="js/ui/backpack3d.js?v=2"></script>
+<script src="js/lib/three.min.js?v=4"></script>
+<script src="js/state.js?v=4"></script>
+<script src="js/audio.js?v=4"></script>
+<script src="js/engine.js?v=4"></script>
+<script src="js/scenes/yard.js?v=4"></script>
+<script src="js/scenes/lobby.js?v=4"></script>
+<script src="js/scenes/apt14.js?v=4"></script>
+<script src="js/ui/backpack3d.js?v=4"></script>
 <script>
   window.addEventListener('DOMContentLoaded', function() {
     if (window.STERTY_ENGINE && typeof window.STERTY_ENGINE.boot === 'function') {

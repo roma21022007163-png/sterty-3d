@@ -1,6 +1,6 @@
 /* СТЁРТЫЙ — Акт I: js/ui/backpack3d.js
- * Single-WebGL-context 3D backpack inspector (6 slots + UVB-76 pocket radio).
- * Renders inside the same WebGLRenderer via separate THREE.Scene/Camera — ZERO extra GPU context!
+ * Upgraded 3D backpack inspector (6 slots) — single WebGL context!
+ * Detailed layered metallic/bakelite geometry for 35mm Camera and UVB-76 Radio (Р-305).
  */
 (function(global) {
   'use strict';
@@ -13,7 +13,7 @@
   var dragActive = false;
   var lastX = 0;
   var lastY = 0;
-  var rotY = 0.25;
+  var rotY = 0.35;
   var rotX = 0.14;
 
   function makeCardTex(title, line1, line2, bg, fg, accent) {
@@ -35,104 +35,274 @@
     return t;
   }
 
+  function makeRadioDialTex() {
+    var cv = document.createElement('canvas');
+    cv.width = 512; cv.height = 192;
+    var cx = cv.getContext('2d');
+    var bg = cx.createLinearGradient(0, 0, 0, 192);
+    bg.addColorStop(0, '#1e160d');
+    bg.addColorStop(0.5, '#3b240f');
+    bg.addColorStop(1, '#181108');
+    cx.fillStyle = bg; cx.fillRect(0, 0, 512, 192);
+    // Warm amber backlight glow
+    var glow = cx.createRadialGradient(296, 96, 12, 296, 96, 220);
+    glow.addColorStop(0, 'rgba(255,190,85,0.52)');
+    glow.addColorStop(1, 'rgba(255,140,40,0.0)');
+    cx.fillStyle = glow; cx.fillRect(0, 0, 512, 192);
+    // Border & ticks
+    cx.strokeStyle = '#6c5234'; cx.lineWidth = 6; cx.strokeRect(6, 6, 500, 180);
+    cx.fillStyle = '#ffd59a'; cx.font = 'bold 20px "Courier New", monospace';
+    cx.fillText('КВ / СВ  ·  Р-305', 24, 38);
+    cx.fillStyle = '#ff9852'; cx.textAlign = 'right';
+    cx.fillText('УВБ-76', 488, 38);
+    cx.textAlign = 'center';
+    for (var i = 0; i <= 24; i++) {
+      var x = 36 + i * 18.3;
+      var tall = (i % 4 === 0);
+      cx.fillStyle = tall ? '#ffe2b3' : '#a8845a';
+      cx.fillRect(x, tall ? 66 : 78, tall ? 3 : 2, tall ? 34 : 22);
+    }
+    cx.fillStyle = '#ffe5ba'; cx.font = 'bold 22px monospace';
+    cx.fillText('3800', 54, 128);
+    cx.fillText('4200', 176, 128);
+    cx.fillStyle = '#ffaa55'; cx.fillText('4625 kHz', 298, 128);
+    cx.fillStyle = '#ffe5ba'; cx.fillText('5100', 432, 128);
+    // Red tuning needle
+    cx.fillStyle = '#e03e2d';
+    cx.fillRect(295, 52, 5, 96);
+    cx.fillStyle = 'rgba(255,205,140,0.75)'; cx.font = '18px monospace';
+    cx.fillText('ЖУЖЖАЛКА · 23:41', 256, 168);
+    var t = new THREE.CanvasTexture(cv);
+    t.encoding = THREE.sRGBEncoding;
+    t.needsUpdate = true;
+    return t;
+  }
+
+  function makeSpeakerGrilleTex() {
+    var cv = document.createElement('canvas');
+    cv.width = 512; cv.height = 512;
+    var cx = cv.getContext('2d');
+    cx.fillStyle = '#1b1d1c'; cx.fillRect(0, 0, 512, 512);
+    // Subtle brushed frame
+    cx.strokeStyle = '#505652'; cx.lineWidth = 14; cx.strokeRect(10, 10, 492, 492);
+    // Perforated dot grid
+    for (var y = 44; y <= 468; y += 22) {
+      for (var x = 44; x <= 468; x += 22) {
+        var dx = x - 256, dy = y - 256;
+        var dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > 205) continue;
+        cx.fillStyle = '#070809';
+        cx.beginPath(); cx.arc(x, y, 6.4, 0, Math.PI * 2); cx.fill();
+        cx.fillStyle = 'rgba(200,195,180,0.12)';
+        cx.beginPath(); cx.arc(x - 1, y + 1, 2.2, 0, Math.PI * 2); cx.fill();
+      }
+    }
+    // Center chrome badge
+    cx.fillStyle = '#7c827e';
+    cx.fillRect(216, 240, 80, 32);
+    cx.fillStyle = '#161a18'; cx.font = 'bold 18px monospace';
+    cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    cx.fillText('П-09', 256, 256);
+    var t = new THREE.CanvasTexture(cv);
+    t.encoding = THREE.sRGBEncoding;
+    t.needsUpdate = true;
+    return t;
+  }
+
+  function makeDetailedCamera() {
+    var grp = new THREE.Group();
+    var bakelite = new THREE.MeshStandardMaterial({ color: 0x1a1e21, roughness: 0.72, metalness: 0.14 });
+    var chrome = new THREE.MeshStandardMaterial({ color: 0xbac4c2, roughness: 0.24, metalness: 0.88 });
+    var darkMetal = new THREE.MeshStandardMaterial({ color: 0x252b2f, roughness: 0.36, metalness: 0.72 });
+    var gripMat = new THREE.MeshStandardMaterial({ color: 0x141618, roughness: 0.94, metalness: 0.04 });
+
+    // Main leatherette body
+    var body = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.56, 0.34), bakelite);
+    grp.add(body);
+    // Top & bottom brushed chrome plates
+    var topPlate = new THREE.Mesh(new THREE.BoxGeometry(1.07, 0.14, 0.35), chrome);
+    topPlate.position.y = 0.29;
+    var botPlate = new THREE.Mesh(new THREE.BoxGeometry(1.07, 0.06, 0.35), chrome);
+    botPlate.position.y = -0.27;
+    grp.add(topPlate, botPlate);
+    // Textured right-hand grip
+    var grip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.54, 0.38), gripMat);
+    grip.position.set(0.42, 0.0, 0.03);
+    grp.add(grip);
+    // Pentaprism housing / viewfinder
+    var prism = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.30), chrome);
+    prism.position.set(0.0, 0.41, 0.0);
+    var vfGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.09), new THREE.MeshStandardMaterial({ color: 0x355866, roughness: 0.12, metalness: 0.85 }));
+    vfGlass.position.set(0.0, 0.41, 0.152);
+    var vfBack = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 0.04), darkMetal);
+    vfBack.position.set(0.0, 0.40, -0.17);
+    grp.add(prism, vfGlass, vfBack);
+    // Layered lens barrel + focus/aperture rings + coated glass glint
+    var mount = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.29, 0.06, 28), chrome);
+    mount.rotation.x = Math.PI / 2; mount.position.set(0.0, -0.02, 0.18);
+    var barrel1 = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.27, 0.18, 28), darkMetal);
+    barrel1.rotation.x = Math.PI / 2; barrel1.position.set(0.0, -0.02, 0.28);
+    var focusRing = new THREE.Mesh(new THREE.CylinderGeometry(0.258, 0.258, 0.08, 24), gripMat);
+    focusRing.rotation.x = Math.PI / 2; focusRing.position.set(0.0, -0.02, 0.31);
+    var chromeTrim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.03, 28), chrome);
+    chromeTrim.rotation.x = Math.PI / 2; chromeTrim.position.set(0.0, -0.02, 0.38);
+    var innerTube = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.22, 0.08, 24), darkMetal);
+    innerTube.rotation.x = Math.PI / 2; innerTube.position.set(0.0, -0.02, 0.40);
+    var glass = new THREE.Mesh(
+      new THREE.SphereGeometry(0.18, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.36),
+      new THREE.MeshStandardMaterial({ color: 0x2f6b7d, roughness: 0.08, metalness: 0.92, emissive: 0x102833, emissiveIntensity: 0.45 })
+    );
+    glass.rotation.x = Math.PI / 2; glass.position.set(0.0, -0.02, 0.30);
+    grp.add(mount, barrel1, focusRing, chromeTrim, innerTube, glass);
+    // Chrome rewind knob + shutter button + hot-shoe flash
+    var rewind = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.085, 0.08, 16), chrome);
+    rewind.position.set(-0.36, 0.40, 0.0);
+    var shutter = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.07, 14), chrome);
+    shutter.position.set(0.36, 0.39, 0.04);
+    var dial = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.072, 0.06, 16), darkMetal);
+    dial.position.set(0.22, 0.385, -0.02);
+    var flashBox = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.16), darkMetal);
+    flashBox.position.set(-0.32, 0.20, 0.12);
+    var flashLens = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.22, 0.09),
+      new THREE.MeshStandardMaterial({ color: 0xdff2ff, emissive: 0x8cc2d8, emissiveIntensity: 0.52, roughness: 0.18 })
+    );
+    flashLens.position.set(-0.32, 0.20, 0.205);
+    grp.add(rewind, shutter, dial, flashBox, flashLens);
+    // Strap lugs
+    [-0.545, 0.545].forEach(function(sx) {
+      var lug = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.008, 8, 16), chrome);
+      lug.position.set(sx, 0.22, 0.0);
+      grp.add(lug);
+    });
+    return grp;
+  }
+
+  function makeDetailedRadio() {
+    var grp = new THREE.Group();
+    var bakelite = new THREE.MeshStandardMaterial({ color: 0x2c3330, roughness: 0.62, metalness: 0.16 });
+    var darkTrim = new THREE.MeshStandardMaterial({ color: 0x161a19, roughness: 0.78, metalness: 0.24 });
+    var chrome = new THREE.MeshStandardMaterial({ color: 0xc2cbc6, roughness: 0.24, metalness: 0.88 });
+    var strapMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.88, metalness: 0.02 });
+
+    // Main body + recessed face frame
+    var rBody = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.08, 0.28), bakelite);
+    var rBezel = new THREE.Mesh(new THREE.BoxGeometry(0.70, 1.02, 0.04), darkTrim);
+    rBezel.position.set(0, 0, 0.13);
+    grp.add(rBody, rBezel);
+    // Chrome edge trim strips
+    [-0.37, 0.37].forEach(function(tx) {
+      var strip = new THREE.Mesh(new THREE.BoxGeometry(0.024, 1.09, 0.29), chrome);
+      strip.position.x = tx; grp.add(strip);
+    });
+    // Backlit amber 4625 kHz dial scale
+    var rDial = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.60, 0.24),
+      new THREE.MeshBasicMaterial({ map: makeRadioDialTex() })
+    );
+    rDial.position.set(0, 0.30, 0.155);
+    // Clear glass cover slightly proud of dial
+    var rGlass = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.61, 0.25),
+      new THREE.MeshStandardMaterial({ color: 0xffe4b8, transparent: true, opacity: 0.12, roughness: 0.08, metalness: 0.6 })
+    );
+    rGlass.position.set(0, 0.30, 0.165);
+    grp.add(rDial, rGlass);
+    // Perforated speaker grille (CanvasTexture)
+    var rGrill = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.58, 0.56),
+      new THREE.MeshStandardMaterial({ map: makeSpeakerGrilleTex(), roughness: 0.82, metalness: 0.28 })
+    );
+    rGrill.position.set(0, -0.17, 0.155);
+    grp.add(rGrill);
+    // Power LED indicator (warm red-amber glow)
+    var led = new THREE.Mesh(
+      new THREE.SphereGeometry(0.018, 10, 10),
+      new THREE.MeshBasicMaterial({ color: 0xff5a36 })
+    );
+    led.position.set(-0.26, 0.13, 0.158);
+    grp.add(led);
+    // Knurled chrome tuning wheel & volume knob on right side
+    var tuneWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.055, 22), chrome);
+    tuneWheel.rotation.z = Math.PI / 2;
+    tuneWheel.position.set(0.39, 0.28, 0.0);
+    var volKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.072, 0.07, 18), darkTrim);
+    volKnob.rotation.z = Math.PI / 2;
+    volKnob.position.set(0.39, -0.05, 0.0);
+    var volCap = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.016, 18), chrome);
+    volCap.rotation.z = Math.PI / 2;
+    volCap.position.set(0.43, -0.05, 0.0);
+    grp.add(tuneWheel, volKnob, volCap);
+    // Telescoping chrome antenna (3 tapered segments)
+    var antBase = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.038, 0.06, 12), darkTrim);
+    antBase.position.set(0.24, 0.56, -0.04);
+    var ant1 = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.020, 0.36, 10), chrome);
+    ant1.position.set(0.24, 0.74, -0.04);
+    var ant2 = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.015, 0.34, 10), chrome);
+    ant2.position.set(0.24, 1.04, -0.04);
+    var antTip = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 10), chrome);
+    antTip.position.set(0.24, 1.21, -0.04);
+    grp.add(antBase, ant1, ant2, antTip);
+    // Leather wrist strap loop on left
+    var strap = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.016, 8, 18), strapMat);
+    strap.position.set(-0.42, 0.36, 0.0);
+    strap.rotation.y = Math.PI / 2;
+    grp.add(strap);
+    return grp;
+  }
+
   function init() {
     if (bagScene) return;
     bagScene = new THREE.Scene();
     bagCam = new THREE.PerspectiveCamera(36, 1.6, 0.1, 20);
-    bagCam.position.set(0, 0.18, 2.35);
+    bagCam.position.set(0, 0.16, 2.55);
 
-    var hemi = new THREE.HemisphereLight(0xaad0d8, 0x1a1e20, 0.9);
-    var key = new THREE.DirectionalLight(0xffd79e, 1.25);
-    key.position.set(2.2, 3.0, 2.8);
-    var rim = new THREE.DirectionalLight(0x6fb2c4, 0.75);
+    var hemi = new THREE.HemisphereLight(0xaad0d8, 0x1a1e20, 0.95);
+    var key = new THREE.DirectionalLight(0xffd79e, 1.45);
+    key.position.set(2.4, 3.0, 2.8);
+    var rim = new THREE.DirectionalLight(0x6fb2c4, 0.9);
     rim.position.set(-2.4, 1.2, -1.5);
     bagScene.add(hemi, key, rim);
 
     bagPivot = new THREE.Group();
     bagScene.add(bagPivot);
 
-    // 1. Ticket #47
-    var ticketMat = new THREE.MeshStandardMaterial({
-      map: makeCardTex('АВТОБУС №47 · 23:41', 'БИЛЕТ МОКРЫЙ', 'СЕРИЯ П-09 · КВ. 14', '#cfc4ac', '#1c1915', '#c45242'),
-      roughness: 0.85, metalness: 0.02
-    });
-    bagMeshes.ticket = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.74, 0.03), ticketMat);
-
-    // 2. Katya's Note
-    var noteMat = new THREE.MeshStandardMaterial({
-      map: makeCardTex('ЗАПИСКА КАТИ', 'НЕ САДИСЬ НА 47-Й', 'I ↑  ·  II ↓  ·  III ↑', '#ddd5c2', '#1b1a17', '#8f2d24'),
-      roughness: 0.88, metalness: 0.0
-    });
-    bagMeshes.note = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.78, 0.03), noteMat);
-
-    // 3. 35mm Camera
-    var camGrp = new THREE.Group();
-    var body = new THREE.Mesh(
-      new THREE.BoxGeometry(0.96, 0.62, 0.34),
-      new THREE.MeshStandardMaterial({ color: 0x20262a, roughness: 0.62, metalness: 0.45 })
+    bagMeshes.ticket = new THREE.Mesh(
+      new THREE.BoxGeometry(1.18, 0.74, 0.03),
+      new THREE.MeshStandardMaterial({
+        map: makeCardTex('АВТОБУС №47 · 23:41', 'БИЛЕТ МОКРЫЙ', 'СЕРИЯ П-09 · КВ. 14', '#cfc4ac', '#1c1915', '#c45242'),
+        roughness: 0.85, metalness: 0.02
+      })
     );
-    var lens = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.24, 0.28, 20),
-      new THREE.MeshStandardMaterial({ color: 0x161b1e, roughness: 0.40, metalness: 0.72 })
+    bagMeshes.note = new THREE.Mesh(
+      new THREE.BoxGeometry(1.12, 0.78, 0.03),
+      new THREE.MeshStandardMaterial({
+        map: makeCardTex('ЗАПИСКА КАТИ', 'НЕ САДИСЬ НА 47-Й', 'I ↑  ·  II ↓  ·  III ↑', '#ddd5c2', '#1b1a17', '#8f2d24'),
+        roughness: 0.88, metalness: 0.0
+      })
     );
-    lens.rotation.x = Math.PI / 2; lens.position.z = 0.24;
-    var glass = new THREE.Mesh(
-      new THREE.CircleGeometry(0.15, 20),
-      new THREE.MeshStandardMaterial({ color: 0x3b6c7a, roughness: 0.14, metalness: 0.90 })
+    bagMeshes.cam = makeDetailedCamera();
+    bagMeshes.fuse = new THREE.Mesh(
+      new THREE.BoxGeometry(1.16, 0.72, 0.03),
+      new THREE.MeshStandardMaterial({
+        map: makeCardTex('ЭЛЕКТРОЩИТОК №4', 'I ↑  ·  II ↓  ·  III ↑', 'ЛИФТ · МАГН. ЗАМОК', '#222b2e', '#eef4f2', '#d4964f'),
+        roughness: 0.80, metalness: 0.05
+      })
     );
-    glass.position.z = 0.382;
-    var flash = new THREE.Mesh(
-      new THREE.BoxGeometry(0.26, 0.14, 0.06),
-      new THREE.MeshStandardMaterial({ color: 0xdcebf2, emissive: 0x8cc2d8, emissiveIntensity: 0.35, roughness: 0.22 })
+    bagMeshes.receipt = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 1.08, 0.025),
+      new THREE.MeshStandardMaterial({
+        map: makeCardTex('КИОСК У ЛЮДЫ', 'ЧЕК №14 · 23:41', '«НЕ ХОДИ В ЧЕТВЁРТЫЙ»', '#e8e2d4', '#1a1916', '#5e6b66'),
+        roughness: 0.92, metalness: 0.0
+      })
     );
-    flash.position.set(0.26, 0.18, 0.18);
-    camGrp.add(body, lens, glass, flash);
-    bagMeshes.cam = camGrp;
-
-    // 4. Fuse Scheme
-    var fuseMat = new THREE.MeshStandardMaterial({
-      map: makeCardTex('ЭЛЕКТРОЩИТОК №4', 'I ↑  ·  II ↓  ·  III ↑', 'ЛИФТ · МАГН. ЗАМОК', '#222b2e', '#eef4f2', '#d4964f'),
-      roughness: 0.80, metalness: 0.05
-    });
-    bagMeshes.fuse = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.72, 0.03), fuseMat);
-
-    // 5. Lyuda's Receipt
-    var recMat = new THREE.MeshStandardMaterial({
-      map: makeCardTex('КИОСК У ЛЮДЫ', 'ЧЕК №14 · 23:41', '«НЕ ХОДИ В ЧЕТВЁРТЫЙ»', '#e8e2d4', '#1a1916', '#5e6b66'),
-      roughness: 0.92, metalness: 0.0
-    });
-    bagMeshes.receipt = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.08, 0.025), recMat);
-
-    // 6. Pocket Radio UVB-76
-    var radioGrp = new THREE.Group();
-    var rBody = new THREE.Mesh(
-      new THREE.BoxGeometry(0.72, 1.04, 0.28),
-      new THREE.MeshStandardMaterial({ color: 0x3a4340, roughness: 0.76, metalness: 0.28 })
-    );
-    var rDial = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.54, 0.24),
-      new THREE.MeshBasicMaterial({ map: makeCardTex('УВБ-76', '4625 kHz', 'ЖУЖЖАЛКА', '#121814', '#ffb86c', '#d45848') })
-    );
-    rDial.position.set(0, 0.26, 0.145);
-    var rAnt = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.014, 0.018, 0.86, 8),
-      new THREE.MeshStandardMaterial({ color: 0x9aa6a2, roughness: 0.35, metalness: 0.85 })
-    );
-    rAnt.position.set(0.24, 0.86, 0);
-    var rGrill = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.52, 0.44),
-      new THREE.MeshStandardMaterial({ color: 0x161c1d, roughness: 0.92, metalness: 0.15 })
-    );
-    rGrill.position.set(0, -0.18, 0.145);
-    radioGrp.add(rBody, rDial, rAnt, rGrill);
-    bagMeshes.radio = radioGrp;
+    bagMeshes.radio = makeDetailedRadio();
 
     Object.keys(bagMeshes).forEach(function(k) {
       bagMeshes[k].visible = (k === activeKey);
       bagPivot.add(bagMeshes[k]);
     });
 
-    // Pointer rotation on bagModal
     var modal = document.getElementById('bagModal');
     if (modal) {
       modal.addEventListener('pointerdown', function(e) {
@@ -155,9 +325,7 @@
     Object.keys(bagMeshes).forEach(function(k) {
       if (bagMeshes[k]) bagMeshes[k].visible = (k === key);
     });
-    document.querySelectorAll('#bagDock .invSlot').forEach(function(b) {
-      b.classList.remove('active');
-    });
+    document.querySelectorAll('#bagDock .invSlot').forEach(function(b) { b.classList.remove('active'); });
     var btn = btnId ? document.getElementById(btnId) : null;
     if (btn) btn.classList.add('active');
     var insp = document.getElementById('invInspect');
@@ -220,7 +388,7 @@
           ? 'Чек из киоска Люды (23:41). На полях карандашом: «не ходи в четвёртый».'
           : 'Киоск Люды во дворе справа — подойдите ближе.';
       }],
-      ['slotRadio', 'radio', 'Карманный приёмник на волне УВБ-76 (4625 kHz): «...П-09, кв. 14... не открывай на втором звонке...».']
+      ['slotRadio', 'radio', 'Карманный приёмник Р-305 на волне УВБ-76 (4625 kHz): «...П-09, кв. 14... не открывай на втором звонке...».']
     ];
     binds.forEach(function(item) {
       var el = document.getElementById(item[0]);
